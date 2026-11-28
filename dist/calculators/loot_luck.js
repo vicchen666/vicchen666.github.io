@@ -4,7 +4,7 @@ $("#input-loot-luck-calculate").on("click", () => {
     let successes = $("#input-loot-luck-successes").val() * 1;
     let chance = $("#input-loot-luck-chance").val() / 100;
     let success = 0, percentile_rank = 0;
-    let exact_chance;
+    let exact_chance, trial_counter, counter;
     function loot_luck_calculate() {
         // single case
         // exact_chance *= (chance ** success)
