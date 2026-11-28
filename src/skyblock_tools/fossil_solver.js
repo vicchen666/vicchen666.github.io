@@ -3,58 +3,58 @@ import $ from "jquery";
 let select_slot;
 let fossil_count = null;
 
-function fossil_finder_reset() {
-    $("#fossil-finder-excavator .invslot-item").css("background-image", "url('images/inventory_slots/brown_stained_glass_pane.png')").empty();
-    $("#fossil-finder-selection").addClass("invisible")
-    $("#fossil-finder-progress").val("")
+function fossil_solver_reset() {
+    $("#fossil-solver-excavator .invslot-item").css("background-image", "url('images/inventory_slots/brown_stained_glass_pane.png')").empty();
+    $("#fossil-solver-selection").addClass("invisible");
+    $("#fossil-solver-progress").val("");
     fossil_count = null;
-    fossil_finder_next_place(0);
+    fossil_solver_next_place(0);
 }
-function fossil_finder_progress_oninput(element) {
-    let progress = $(element).val()
+function fossil_solver_progress_oninput(element) {
+    let progress = $(element).val();
     if (progress === "") {
         fossil_count = null;
-        fossil_finder_next_place(0);
+        fossil_solver_next_place(0);
     } else if (progress > 0 && progress < 100) {
         let slot_item, fossil = 0;
         for (let y=0; y<6; y++) {
             for (let x=0; x<9; x++) {
-                slot_item = $("#fossil-finder-excavator > .ui-row:eq(" + y + ") > .invslot:eq(" + x + ") > .invslot-item").css("background-image").split("/").pop().replace(/\"|\)/g, "");
+                slot_item = $("#fossil-solver-excavator > .ui-row:eq(" + y + ") > .invslot:eq(" + x + ") > .invslot-item").css("background-image").split("/").pop().replace(/\"|\)/g, "");
                 if (slot_item === "white_stained_glass_pane.png") {
                     fossil++;
                 }
             }
         }
             fossil_count = Math.round(fossil / progress * 100);
-            fossil_finder_next_place(0);
+            fossil_solver_next_place(0);
         }
 }
 function transform_pattern(pattern, transformation) {
     let height = pattern.length;
     let width = pattern[0].length;
     let pattern_copy = [...pattern];
-    if (transformation === 0) { // clockwise
+    if (transformation === 0) { // Clockwise
         pattern = Array.from({length: width}, () => Array(height).fill(0));
         for (let j=0; j<height; j++) {
             for (let k=0; k<width; k++) {
                 pattern[k][height - 1 - j] = pattern_copy[j][k];
             }
         }
-    } else if (transformation === 1) { // h-clip
+    } else if (transformation === 1) { // H-clip
         pattern = Array.from({length: height}, () => Array(width).fill(0));
         for (let j=0; j<height; j++) {
             for (let k=0; k<width; k++) {
                 pattern[j][width - 1 - k] = pattern_copy[j][k];
             }
         }
-    } else if (transformation === 2) { // v-flip
+    } else if (transformation === 2) { // V-flip
         pattern = Array.from({length: height}, () => Array(width).fill(0));
         for (let j=0; j<height; j++) {
             for (let k=0; k<width; k++) {
                 pattern[height - 1 - j][k] = pattern_copy[j][k];
             }
         }
-    } else if (transformation === 3) { // transpose
+    } else if (transformation === 3) { // Transpose
         pattern = Array.from({length: width}, () => Array(height).fill(0));
         for (let j=0; j<height; j++) {
             for (let k=0; k<width; k++) {
@@ -64,50 +64,50 @@ function transform_pattern(pattern, transformation) {
     }
     return pattern;
 }
-function fossil_finder_next_place(mode, reveal=false) {
-    $("#fossil-finder-excavator > .ui-row > .invslot > .invslot-item").filter(function () {
+function fossil_solver_next_place(mode, reveal=false) {
+    $("#fossil-solver-excavator > .ui-row > .invslot > .invslot-item").filter(function () {
         return $(this).css("background-image").indexOf("lime_stained_glass_pane.png") !== -1;
     }).css("background-image", "url('images/inventory_slots/brown_stained_glass_pane.png')").empty();
     let fossil_excavator = Array.from({length: 6}, () => Array(9).fill(0));
-    let fossil_patterns = [[[0,1,0,0,0,0], // claw fossil
+    let fossil_patterns = [[[0,1,0,0,0,0], // Claw fossil
                             [1,1,1,1,0,0],
                             [0,1,1,0,1,0],
                             [0,1,0,1,0,1],
                             [0,0,1,0,1,0]],
-                            [[0,0,0,0,1], // tusk fossil
+                            [[0,0,0,0,1], // Tusk fossil
                             [0,1,0,0,1],
                             [1,0,0,0,1],
                             [0,1,0,1,0],
                             [0,0,1,0,0]],
-                            [[0,0,1,1,0,0], // ugly fossil
+                            [[0,0,1,1,0,0], // Ugly fossil
                             [0,1,1,1,1,0],
                             [1,1,1,1,1,1],
                             [0,1,1,1,1,0]],
-                            [[1,1,1,1,1], // helix
+                            [[1,1,1,1,1], // Helix
                             [1,0,0,0,1],
                             [1,0,1,0,1],
                             [1,0,1,1,1]],
-                            [[0,0,0,1,0,0,0], // webbed fossil
+                            [[0,0,0,1,0,0,0], // Webbed fossil
                             [1,0,0,1,0,0,1],
                             [0,1,0,1,0,1,0],
                             [0,0,1,1,1,0,0]],
-                            [[1,0,1,0,1], // footprint fossil
+                            [[1,0,1,0,1], // Footprint fossil
                             [1,0,1,0,1],
                             [0,1,1,1,0],
                             [0,1,1,1,0],
                             [0,0,1,0,0]],
-                            [[0,0,0,0,0,0,1,1], // clubbed fossil
+                            [[0,0,0,0,0,0,1,1], // Clubbed fossil
                             [0,1,0,0,0,0,1,1],
                             [1,0,0,0,0,1,0,0],
                             [0,1,1,1,1,0,0,0]],
-                            [[0,0,1,1,0,0], // spine fossil
+                            [[0,0,1,1,0,0], // Spine fossil
                             [0,1,1,1,1,0],
                             [1,1,1,1,1,1]]];
-    let fossil_variant = [[-1,1,2,3], [-1,0,0,3], [-1,0,0,0], [-1,0,2,3], [-1,0,0,0], [-1,0,0,0], [-1,1,2,1], [-1,0,0,0]]; // 0: clockwise 1: h-flip 2: v-flip 3: transpose
+    let fossil_variant = [[-1,1,2,3], [-1,0,0,3], [-1,0,0,0], [-1,0,2,3], [-1,0,0,0], [-1,0,0,0], [-1,1,2,1], [-1,0,0,0]]; // 0: Clockwise 1: H-flip 2: V-flip 3: Transpose
     let slot_item, fossil = 0, empty_slots = [], fossil_slots = [];
     for (let y=0; y<6; y++) {
         for (let x=0; x<9; x++) {
-            slot_item = $("#fossil-finder-excavator > .ui-row:eq(" + y + ") > .invslot:eq(" + x + ") > .invslot-item").css("background-image").split("/").pop().replace(/\"|\)/g, "");
+            slot_item = $("#fossil-solver-excavator > .ui-row:eq(" + y + ") > .invslot:eq(" + x + ") > .invslot-item").css("background-image").split("/").pop().replace(/\"|\)/g, "");
             if (slot_item === "white_stained_glass_pane.png") {
                 fossil_slots.push([y, x]);
             } else if (slot_item === "blank.png") {
@@ -158,8 +158,8 @@ function fossil_finder_next_place(mode, reveal=false) {
         }
     }
     if (mode === 0) {
-        $("#fossil-finder > section > div:eq(2) > div").html("Possible Fossils: " + fossil);
-        $("#fossil-finder-reveal").remove();
+        $("#fossil-solver > section > div:eq(2) > div").html("Possible Fossils: " + fossil);
+        $("#fossil-solver-reveal").remove();
         if (fossil !== 0) {
             for (let i of fossil_slots) {
                 fossil_excavator[i[0]][i[1]] = -1;
@@ -175,17 +175,17 @@ function fossil_finder_next_place(mode, reveal=false) {
             }
             if (reveal) {
                 if (max_value) {
-                    $("#fossil-finder-excavator > .ui-row:eq(" + next_slot[0] + ") > .invslot:eq(" + next_slot[1] + ") > .invslot-item").css("background-image", "url('images/inventory_slots/white_stained_glass_pane.png')");
-                    fossil_finder_next_place(0, true);
+                    $("#fossil-solver-excavator > .ui-row:eq(" + next_slot[0] + ") > .invslot:eq(" + next_slot[1] + ") > .invslot-item").css("background-image", "url('images/inventory_slots/white_stained_glass_pane.png')");
+                    fossil_solver_next_place(0, true);
                 } else {
-                    $("#fossil-finder-reveal").remove();
+                    $("#fossil-solver-reveal").remove();
                 }
             } else {
                 if (max_value) {
-                    $("#fossil-finder-excavator > .ui-row:eq(" + next_slot[0] + ") > .invslot:eq(" + next_slot[1] + ") > .invslot-item").css("background-image", "url('images/inventory_slots/lime_stained_glass_pane.png')").append('<div style="display: grid; height: 48px;width: 48px;"><div style="font-size: 15px; justify-self: center;align-self: center;">' + Math.round(max_value / fossil * 100) + '%</div></div>');
+                    $("#fossil-solver-excavator > .ui-row:eq(" + next_slot[0] + ") > .invslot:eq(" + next_slot[1] + ") > .invslot-item").css("background-image", "url('images/inventory_slots/lime_stained_glass_pane.png')").append('<div style="display: grid; height: 48px;width: 48px;"><div style="font-size: 15px; justify-self: center;align-self: center;">' + Math.round(max_value / fossil * 100) + '%</div></div>');
                 }
                 if (fossil === 1 && max_value) {
-                    $("#fossil-finder > section > div:eq(2)").prepend('<button id="fossil-finder-reveal" class="text-button">Reveal</button>');
+                    $("#fossil-solver > section > div:eq(2)").prepend('<button id="fossil-solver-reveal" class="text-button">Reveal</button>');
                 }
             }
         }
@@ -194,29 +194,29 @@ function fossil_finder_next_place(mode, reveal=false) {
 
 window.onload = function() {
     for (let i=0; i<6; i++) {
-        $("#fossil-finder-excavator").append('<div class="ui-row"></div>');
+        $("#fossil-solver-excavator").append('<div class="ui-row"></div>');
     }
     for (let i=0; i<9; i++) {
-        $("#fossil-finder-excavator > .ui-row").append('<div class="invslot"><div class="invslot-item" style="background-image: url(\'images/inventory_slots/brown_stained_glass_pane.png\'); cursor: pointer;"></div></div>');
+        $("#fossil-solver-excavator > .ui-row").append('<div class="invslot"><div class="invslot-item" style="background-image: url(\'images/inventory_slots/brown_stained_glass_pane.png\'); cursor: pointer;"></div></div>');
     }
-    $("#fossil-finder-selection").append('<div class="ui-row"></div>');
+    $("#fossil-solver-selection").append('<div class="ui-row"></div>');
     for (let i=0; i<3; i++) {
-        $("#fossil-finder-selection > .ui-row").append('<div class="invslot"><div class="invslot-item" style="background-image: url(\'images/inventory_slots/brown_stained_glass_pane.png\'); cursor: pointer;"></div></div>');
+        $("#fossil-solver-selection > .ui-row").append('<div class="invslot"><div class="invslot-item" style="background-image: url(\'images/inventory_slots/brown_stained_glass_pane.png\'); cursor: pointer;"></div></div>');
     }
-    fossil_finder_next_place(0);
+    fossil_solver_next_place(0);
 }
-$("#fossil-finder-reset").on("click", function() {
-    fossil_finder_reset();
+$("#fossil-solver-reset").on("click", function() {
+    fossil_solver_reset();
 });
-$("#fossil-finder-progress").on("input", function() {
-    fossil_finder_progress_oninput(this);
+$("#fossil-solver-progress").on("input", function() {
+    fossil_solver_progress_oninput(this);
 });
-$("#fossil-finder").on("click", "#fossil-finder-reveal", function() {
-    fossil_finder_next_place(0, true);
+$("#fossil-solver").on("click", "#fossil-solver-reveal", function() {
+    fossil_solver_next_place(0, true);
 })
-$("#fossil-finder-excavator").on("click", ".invslot", function(e) {
+$("#fossil-solver-excavator").on("click", ".invslot", function(e) {
     select_slot = $(this);
-    $("#fossil-finder-selection").removeClass("invisible").css({
+    $("#fossil-solver-selection").removeClass("invisible").css({
         "top": e.pageY - 110 + "px",
         "left": e.pageX + 10 + "px"
     });
@@ -230,17 +230,17 @@ $("#fossil-finder-excavator").on("click", ".invslot", function(e) {
         return item !== slot_item;
     });
     for (let i=0; i<3; i++) {
-        $("#fossil-finder-selection > .ui-row > .invslot:eq(" + i + ") > .invslot-item").css("background-image", "url('images/inventory_slots/" + select_list[i] + "')");
+        $("#fossil-solver-selection > .ui-row > .invslot:eq(" + i + ") > .invslot-item").css("background-image", "url('images/inventory_slots/" + select_list[i] + "')");
     }
 });
-$("#fossil-finder-selection").on("click", ".invslot", function() {
+$("#fossil-solver-selection").on("click", ".invslot", function() {
     if ($(this).children().css('background-image').split('/').pop().replace(/\"|\)/g, '') !== "barrier.png") {
-        $("#fossil-finder-excavator > .ui-row > .invslot > .invslot-item").filter(function () {
+        $("#fossil-solver-excavator > .ui-row > .invslot > .invslot-item").filter(function () {
             return $(this).css("background-image").indexOf("lime_stained_glass_pane.png") !== -1;
         }).css("background-image", "url('images/inventory_slots/brown_stained_glass_pane.png')").empty();
         select_slot.children().css('background-image', $(this).children().css('background-image'));
-        $("#fossil-finder-progress").val("");
-        fossil_finder_next_place(0);
+        $("#fossil-solver-progress").val("");
+        fossil_solver_next_place(0);
     }
-    $("#fossil-finder-selection").addClass("invisible");
+    $("#fossil-solver-selection").addClass("invisible");
 });

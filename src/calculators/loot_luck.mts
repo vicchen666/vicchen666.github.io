@@ -9,7 +9,7 @@ $("#input-loot-luck-calculate").on("click", () => {
     let success = 0, pr = 0;
 
     function loot_luck_calculate() {
-        // single case
+        // Single case
         // exact_chance *= (chance ** success)
         // *= ((1 - chance) ** (trials - success))
 

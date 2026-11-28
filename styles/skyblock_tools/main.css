@@ -121,16 +121,16 @@ button {
     width: 48px;
 }
 
-/* fossil finder */
-#fossil-finder-reveal, #fossil-finder-reset {
+/* fossil solver */
+#fossil-solver-reveal, #fossil-solver-reset {
     font-size: 20px;
     margin: 0;
     border: 0;
 }
-#fossil-finder-reveal {
+#fossil-solver-reveal {
     margin-right: 10px;
 }
-#fossil-finder-progress {
+#fossil-solver-progress {
     margin: 10px;
     width: 70px; 
     font-size: 30px;

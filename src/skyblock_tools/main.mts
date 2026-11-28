@@ -13,7 +13,7 @@ $("#button-skyblock-tools-main").on("click", () => {
     $("#main-container").children().addClass("invisible");
     $("#home").removeClass("invisible");
 });
-$("#button-skyblock-tools-fossil-finder").on("click", () => {
+$("#button-skyblock-tools-fossil-solver").on("click", () => {
     $("#main-container").children().addClass("invisible");
-    $("#fossil-finder").removeClass("invisible");
+    $("#fossil-solver").removeClass("invisible");
 });

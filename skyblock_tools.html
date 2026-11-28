@@ -2,6 +2,7 @@
 <html>
 
 <head>
+    <meta charset="UTF-8" />
     <meta property="og:site_name" content="Skyblock Tools" />
     <meta property="og:title" content="Skyblock Tools" />
     <meta property="og:description" content="A collection of tools for skyblock." />
@@ -20,8 +21,8 @@
         }
     }
     </script>
-    <script type="module" src="dist/skyblock_tools/main.js"></script>
-    <script type="module" src="dist/skyblock_tools/fossil_finder.js"></script>
+    <script type="module" src="dist/skyblock_tools/main.mjs"></script>
+    <script type="module" src="dist/skyblock_tools/fossil_solver.js"></script>
 </head>
 
 <body class="orange-theme">
@@ -39,7 +40,7 @@
         </header>
         <ul id="sidebar-list">
             <li><button id="button-skyblock-tools-main">List</button></li>
-            <li><button id="button-skyblock-tools-fossil-finder">Fossil Solver</button></li>
+            <li><button id="button-skyblock-tools-fossil-solver">Fossil Solver</button></li>
         </ul>
     </aside>
     <main id="main-container">
@@ -59,20 +60,20 @@
                 </div>
             </section>
         </section>
-        <section id="fossil-finder" class="editor invisible">
+        <section id="fossil-solver" class="editor invisible">
             <header><div>Fossil Solver</div></header>
             <section style="padding: 10px;">
-                <div id="fossil-finder-excavator" class="ui ui-chest">
+                <div id="fossil-solver-excavator" class="ui ui-chest">
                     <div class="ui-header">Fossil Excavator</div>
                 </div>
-                <div id="fossil-finder-selection" class="ui ui-chest invisible" style="position: absolute;"></div>
-                <button id="fossil-finder-reset" class="text-button">Reset</button>
+                <div id="fossil-solver-selection" class="ui ui-chest invisible" style="position: absolute;"></div>
+                <button id="fossil-solver-reset" class="text-button">Reset</button>
                 <div style="display: flex; float: right;">
                     <div style="margin: 10px;">Possible Fossils: 0</div>
                 </div>
                 <div style="display: flex; align-items: center; float: right;">
                     <div>Fossil Excavation Progress:</div>
-                    <input id="fossil-finder-progress" type="number" min="1" max="99">
+                    <input id="fossil-solver-progress" type="number" min="1" max="99">
                     <div>%</div>
                 </div>
             </section>
