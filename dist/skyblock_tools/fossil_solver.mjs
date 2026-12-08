@@ -1,42 +1,45 @@
 import $ from "jquery";
 // The currently opened state-selection menu slot, if any.
 let select_slot;
-// When a fossil excavation progress percentage is entered, this stores the
-// inferred fossil size so candidates can be narrowed to matching patterns.
-let fossil_count = null;
+var invslot_state;
+(function (invslot_state) {
+    invslot_state["unknown"] = "unknown";
+    invslot_state["fossil"] = "fossil";
+    invslot_state["blank"] = "blank";
+    invslot_state["barrier"] = "barrier";
+    invslot_state["next"] = "next";
+})(invslot_state || (invslot_state = {}));
 var invslot_state_image;
 (function (invslot_state_image) {
-    invslot_state_image["blank"] = "url('images/inventory_slots/blank.png')";
-    invslot_state_image["fossil"] = "url('images/inventory_slots/white_stained_glass_pane.png')";
     invslot_state_image["unknown"] = "url('images/inventory_slots/brown_stained_glass_pane.png')";
+    invslot_state_image["fossil"] = "url('images/inventory_slots/white_stained_glass_pane.png')";
+    invslot_state_image["blank"] = "url('images/inventory_slots/blank.png')";
     invslot_state_image["barrier"] = "url('images/inventory_slots/barrier.png')";
+    invslot_state_image["next"] = "url('images/inventory_slots/lime_stained_glass_pane.png')";
 })(invslot_state_image || (invslot_state_image = {}));
+// When a fossil excavation progress percentage is entered, this stores the
+// inferred fossil size so candidates can be narrowed to matching patterns.
+let fossil_count = -1;
+let excavator_states = Array.from({ length: 6 }, () => Array(9).fill(invslot_state.unknown));
 function fossil_solver_reset() {
     // Return every excavator slot to its unexamined state and restart the grid.
+    $("#fossil-solver-excavator .invslot").data("state", invslot_state.unknown);
     $("#fossil-solver-excavator .invslot-item").css("background-image", invslot_state_image.unknown).empty();
     $("#fossil-solver-selection").addClass("invisible");
     $("#fossil-solver-progress").val("");
-    fossil_count = null;
+    fossil_count = -1;
+    excavator_states = Array.from({ length: 6 }, () => Array(9).fill(invslot_state.unknown));
     fossil_solver_next_place();
 }
 function fossil_solver_progress_oninput(element) {
-    let progress = $(element).val();
-    if (progress === null) {
-        // An empty progress field means the size constraint is unknown.
-        fossil_count = null;
-        fossil_solver_next_place();
-    }
-    else if (Number(progress) > 0 && Number(progress) < 100) {
+    const progress = $(element).val();
+    if (Number(progress) > 0 && Number(progress) < 100) {
         // Count the fossil cells already marked on the grid, then estimate the
         // complete fossil size from the displayed excavation progress.
         let fossil = 0;
-        let slot_item;
         for (let y = 0; y < 6; y++) {
             for (let x = 0; x < 9; x++) {
-                let slot;
-                slot = $("#fossil-solver-excavator > .ui-row:eq(" + y + ") > .invslot:eq(" + x + ") > .invslot-item");
-                slot_item = slot.css("background-image").split("/").pop().replace(/\"|\)/g, "");
-                if (slot_item === "white_stained_glass_pane.png") {
+                if (excavator_states[y][x] === invslot_state.fossil) {
                     fossil++;
                 }
             }
@@ -44,13 +47,18 @@ function fossil_solver_progress_oninput(element) {
         fossil_count = Math.round(fossil / Number(progress) * 100);
         fossil_solver_next_place();
     }
+    else {
+        // If the progress input is cleared or invalid, reset the fossil count and recalculate.
+        fossil_count = -1;
+        fossil_solver_next_place();
+    }
 }
 function transform_pattern(pattern, transformation) {
-    let height = pattern.length;
-    let width = pattern[0].length;
+    const height = pattern.length;
+    const width = pattern[0].length;
     // Preserve the source matrix because each transformation must be derived
     // independently from it.
-    let pattern_copy = [...pattern];
+    const pattern_copy = [...pattern];
     if (transformation === 0) { // Clockwise
         pattern = Array.from({ length: width }, () => Array(height).fill(0));
         for (let j = 0; j < height; j++) {
@@ -87,11 +95,18 @@ function transform_pattern(pattern, transformation) {
 }
 function fossil_solver_next_place(reveal = false) {
     // Remove highlights and percentages from the previous solver calculation.
-    $("#fossil-solver-excavator > .ui-row > .invslot > .invslot-item").filter(function () {
-        return $(this).css("background-image").indexOf("lime_stained_glass_pane.png") !== -1;
-    }).css("background-image", invslot_state_image.unknown).empty();
+    for (let i = 0; i < 6; i++) {
+        for (let j = 0; j < 9; j++) {
+            if (excavator_states[i][j] === invslot_state.next) {
+                excavator_states[i][j] = invslot_state.unknown;
+                const invslot = $("#fossil-solver-excavator > .ui-row:eq(" + i + ") > .invslot:eq(" + j + ")");
+                invslot.data("state", invslot_state.unknown);
+                invslot.children(".invslot-item").css("background-image", invslot_state_image.unknown).empty();
+            }
+        }
+    }
     // Counts how many valid fossil placements cover each excavator position.
-    let fossil_excavator = Array.from({ length: 6 }, () => Array(9).fill(0));
+    const fossil_excavator = Array.from({ length: 6 }, () => Array(9).fill(0));
     // Fossil patterns are 0/1 masks: 1 is a filled fossil block and 0 is empty.
     let fossil_patterns = [[[0, 1, 0, 0, 0, 0], // Claw fossil
             [1, 1, 1, 1, 0, 0],
@@ -130,21 +145,20 @@ function fossil_solver_next_place(reveal = false) {
     // -1 leaves the pattern unchanged; the other values apply one transformation
     // before a placement is tried. Arrays correspond by fossil index above.
     let fossil_variant = [[-1, 1, 2, 3], [-1, 0, 0, 3], [-1, 0, 0, 0], [-1, 0, 2, 3], [-1, 0, 0, 0], [-1, 0, 0, 0], [-1, 1, 2, 1], [-1, 0, 0, 0]]; // 0: Clockwise 1: H-flip 2: V-flip 3: Transpose
-    let slot_item, fossil = 0, empty_slots = [], fossil_slots = [];
-    // Read all marked positions once; blank and barrier states are excluded
-    // while white marks are known fossil cells.
+    let fossil = 0;
+    const empty_slots = [];
+    const fossil_slots = [];
     for (let y = 0; y < 6; y++) {
         for (let x = 0; x < 9; x++) {
-            slot_item = $("#fossil-solver-excavator > .ui-row:eq(" + y + ") > .invslot:eq(" + x + ") > .invslot-item").css("background-image").split("/").pop().replace(/\"|\)/g, "");
-            if (slot_item === "white_stained_glass_pane.png") {
+            if (excavator_states[y][x] === invslot_state.fossil) {
                 fossil_slots.push([y, x]);
             }
-            else if (slot_item === "blank.png") {
+            else if (excavator_states[y][x] === invslot_state.blank) {
                 empty_slots.push([y, x]);
             }
         }
     }
-    if (fossil_count !== null) {
+    if (fossil_count !== -1) {
         // The progress estimate gives the exact fossil cell count, which narrows
         // the search to its matching fossil pattern(s).
         fossil_variant = [13, 8, 16, 14, 10, 13, 11, 12].map((v, i) => v === fossil_count ? fossil_variant[i] : null).filter(v => v !== null);
@@ -160,7 +174,7 @@ function fossil_solver_next_place(reveal = false) {
                 for (let x = 0; x < 10 - fossil_pattern[0].length; x++) {
                     let add_to_excavator = true;
                     // A blank cell cannot overlap a filled block in a valid fossil.
-                    for (let slot of empty_slots) {
+                    for (const slot of empty_slots) {
                         if (slot[0] >= y && slot[0] < y + fossil_pattern.length && slot[1] >= x && slot[1] < x + fossil_pattern[0].length) {
                             if (fossil_pattern[slot[0] - y][slot[1] - x] === 1) {
                                 add_to_excavator = false;
@@ -170,7 +184,7 @@ function fossil_solver_next_place(reveal = false) {
                     }
                     // Every known fossil cell must be inside this placement, and
                     // its corresponding pattern cell must be filled.
-                    for (let slot of fossil_slots) {
+                    for (const slot of fossil_slots) {
                         if (slot[0] < y || slot[0] >= y + fossil_pattern.length || slot[1] < x || slot[1] >= x + fossil_pattern[0].length) {
                             add_to_excavator = false;
                             break;
@@ -201,7 +215,7 @@ function fossil_solver_next_place(reveal = false) {
     if (fossil !== 0) {
         // Known fossil blocks cannot be better next digs, so remove them
         // from consideration before finding the highest-coverage slot.
-        for (let i of fossil_slots) {
+        for (const i of fossil_slots) {
             fossil_excavator[i[0]][i[1]] = -1;
         }
         let next_slot = [0, 0], max_value = 0;
@@ -219,7 +233,10 @@ function fossil_solver_next_place(reveal = false) {
             // Reveal mode digs the recommended slot as a fossil cell and
             // immediately recalculates the remaining possibilities.
             if (max_value) {
-                $("#fossil-solver-excavator > .ui-row:eq(" + next_slot[0] + ") > .invslot:eq(" + next_slot[1] + ") > .invslot-item").css("background-image", "url('images/inventory_slots/white_stained_glass_pane.png')");
+                excavator_states[next_slot[0]][next_slot[1]] = invslot_state.fossil;
+                const invslot = $("#fossil-solver-excavator > .ui-row:eq(" + next_slot[0] + ") > .invslot:eq(" + next_slot[1] + ")");
+                invslot.data("state", invslot_state.fossil);
+                invslot.children(".invslot-item").css("background-image", invslot_state_image.fossil);
                 fossil_solver_next_place(true);
             }
             else {
@@ -228,14 +245,18 @@ function fossil_solver_next_place(reveal = false) {
         }
         else {
             if (max_value) {
+                excavator_states[next_slot[0]][next_slot[1]] = invslot_state.next;
                 // Highlight the recommended slot in green and show the
                 // percentage of valid placements that include it.
-                $("#fossil-solver-excavator > .ui-row:eq(" + next_slot[0] + ") > .invslot:eq(" + next_slot[1] + ") > .invslot-item").css("background-image", "url('images/inventory_slots/lime_stained_glass_pane.png')").append('<div style="display: grid; height: 48px;width: 48px;"><div style="font-size: 15px; justify-self: center;align-self: center;">' + Math.round(max_value / fossil * 100) + '%</div></div>');
+                const slot_text = $("<div>").css({ "display": "grid", "height": "48px", "width": "48px" }).append($("<div>").css({ "font-size": "15px", "justify-self": "center", "align-self": "center" }).html(Math.round(max_value / fossil * 100) + "%"));
+                const invslot = $("#fossil-solver-excavator > .ui-row:eq(" + next_slot[0] + ") > .invslot:eq(" + next_slot[1] + ")");
+                invslot.data("state", invslot_state.next);
+                invslot.children(".invslot-item").css("background-image", invslot_state_image.next).append(slot_text);
             }
             if (fossil === 1 && max_value) {
                 // Once only one placement remains, let the user reveal the
                 // solution with the dedicated button.
-                $("#fossil-solver > section > div:eq(2)").prepend('<button id="fossil-solver-reveal" class="text-button">Reveal</button>');
+                $("#fossil-solver > section > div:eq(2)").prepend($("<button>").attr("id", "fossil-solver-reveal").addClass("text-button").html("Reveal"));
             }
         }
     }
@@ -243,16 +264,18 @@ function fossil_solver_next_place(reveal = false) {
 window.onload = function () {
     // Build the 6 x 9 excavator grid and the 1 x 3 state-selection popup.
     for (let i = 0; i < 6; i++) {
-        $("#fossil-solver-excavator").append('<div class="ui-row"></div>');
+        const row = $("<div>").addClass("ui-row");
+        $("#fossil-solver-excavator").append(row);
+        for (let j = 0; j < 9; j++) {
+            row.append($('<div>').addClass("invslot").data({ "state": invslot_state.unknown, "row": i, "col": j }).append($("<div>").addClass("invslot-item").css("background-image", invslot_state_image.unknown).css("cursor", "pointer")));
+        }
     }
-    for (let i = 0; i < 9; i++) {
-        $("#fossil-solver-excavator > .ui-row").append('<div class="invslot"><div class="invslot-item" style="background-image: url(\'images/inventory_slots/brown_stained_glass_pane.png\'); cursor: pointer;"></div></div>');
-    }
-    $("#fossil-solver-selection").append('<div class="ui-row"></div>');
+    const selection_row = $("<div>").addClass("ui-row");
+    $("#fossil-solver-selection").append(selection_row);
     for (let i = 0; i < 3; i++) {
-        $("#fossil-solver-selection > .ui-row").append('<div class="invslot"><div class="invslot-item" style="background-image: url(\'images/inventory_slots/brown_stained_glass_pane.png\'); cursor: pointer;"></div></div>');
+        selection_row.append($("<div>").addClass("invslot").data({ "state": invslot_state.unknown }).append($("<div>").addClass("invslot-item").css("background-image", invslot_state_image.unknown).css("cursor", "pointer")));
     }
-    fossil_solver_next_place();
+    fossil_solver_reset();
 };
 $("#fossil-solver-reset").on("click", function () {
     fossil_solver_reset();
@@ -271,27 +294,29 @@ $("#fossil-solver-excavator").on("click", ".invslot", function (e) {
         "left": e.pageX + 10 + "px"
     });
     // Build the selectable states while omitting the slot's current state.
-    let select_list = ["blank.png", "white_stained_glass_pane.png", "brown_stained_glass_pane.png", "barrier.png"];
-    let slot_item = select_slot.children().css("background-image").split("/").pop().replace(/\"|\)/g, "");
-    if (slot_item === "lime_stained_glass_pane.png") {
-        slot_item = "brown_stained_glass_pane.png";
+    let select_list = [invslot_state.blank, invslot_state.fossil, invslot_state.unknown, invslot_state.barrier];
+    let slot_item = select_slot.data("state");
+    console.log("slot_item: " + slot_item);
+    if (slot_item === invslot_state.next) {
+        slot_item = invslot_state.unknown;
     }
     select_list = select_list.filter(function (item) {
         return item !== slot_item;
     });
     for (let i = 0; i < 3; i++) {
-        $("#fossil-solver-selection > .ui-row > .invslot:eq(" + i + ") > .invslot-item").css("background-image", "url('images/inventory_slots/" + select_list[i] + "')");
+        // $("#fossil-solver-selection > .ui-row > .invslot:eq(" + i + ") > .invslot-item").css("background-image", "url('images/inventory_slots/" + select_list[i] + "')");
+        const state = select_list[i];
+        const invslot = $("#fossil-solver-selection > .ui-row > .invslot:eq(" + i + ")");
+        invslot.data("state", state);
+        invslot.children(".invslot-item").css("background-image", invslot_state_image[state]).empty();
     }
 });
 $("#fossil-solver-selection").on("click", ".invslot", function () {
-    if ($(this).children().css('background-image').split('/').pop().replace(/\"|\)/g, '') !== "barrier.png") {
-        // Barriers are display-only menu separators, not grid states.
-        $("#fossil-solver-excavator > .ui-row > .invslot > .invslot-item").filter(function () {
-            return $(this).css("background-image").indexOf("lime_stained_glass_pane.png") !== -1;
-        }).css("background-image", "url('images/inventory_slots/brown_stained_glass_pane.png')").empty();
-        select_slot.children().css('background-image', $(this).children().css('background-image'));
-        // Changing the grid invalidates the previous progress estimate, so clear
-        // that input and perform a fresh all-pattern calculation.
+    if ($(this).data("state") !== invslot_state.barrier) {
+        const state = $(this).data("state");
+        excavator_states[select_slot.data("row")][select_slot.data("col")] = state;
+        select_slot.data("state", state);
+        select_slot.children().css("background-image", invslot_state_image[state]).empty();
         $("#fossil-solver-progress").val("");
         fossil_solver_next_place();
     }
