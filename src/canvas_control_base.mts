@@ -1,10 +1,38 @@
 import $ from "jquery";
-import * as v from "vectors";
+import * as v from "./vectors.mjs";
+import { Vector2D } from "./vectors.mjs";
 
 export default class CanvasControlBase {
-    constructor(canvas, { name="main", moveable=true, animate=true, frame_interval=10 } = {}) {
+    canvas: HTMLCanvasElement;
+    ctx: CanvasRenderingContext2D;
+    animate: boolean;
+    frame_interval: number;
+    animation: number | null;
+    default_cursor: string;
+    tool_status: { tool: string, status: string };
+    moveable: boolean;
+    grabbing_canvas: boolean;
+    size: number;
+    origin: Vector2D;
+    mouse_x: number;
+    mouse_y: number;
+    next_id: number;
+    next_name: Record<string, number>;
+    selected_elements: { selected: number[], hovered: number };
+    preview_elements: Record<string, any>;
+    name: string;
+    _listeners: {
+        wheel: (e: WheelEvent) => void;
+        mouseleave: (e: MouseEvent) => void;
+        mousedown: (e: MouseEvent) => void;
+        mousemove: (e: MouseEvent) => void;
+        mouseup: () => void;
+        resize: () => void;
+    }
+
+    constructor(canvas: HTMLCanvasElement, { name="main", moveable=true, animate=true, frame_interval=10 } = {}) {
         this.canvas = canvas;
-        this.ctx = canvas.getContext("2d");
+        this.ctx = canvas.getContext("2d")!;
         this.animate = animate;
         this.frame_interval = frame_interval;
         this.animation = null;
@@ -13,7 +41,7 @@ export default class CanvasControlBase {
         this.moveable = moveable;
         this.grabbing_canvas = false;
         this.size = 1;
-        this.origin = [-this.canvas.clientWidth / (2 * this.size), this.canvas.clientHeight / (2 * this.size)];
+        this.origin = new Vector2D(-this.canvas.clientWidth, this.canvas.clientHeight).scale(1 / (2 * this.size));
         this.mouse_x = 0;
         this.mouse_y = 0;
         this.next_id = 0;
@@ -23,10 +51,10 @@ export default class CanvasControlBase {
         this.name = name;
 
         this._listeners = {
-            wheel: e => this.handle_wheel(e),
-            mouseleave: e => this.handle_mouseleave(e),
-            mousedown: e => this.handle_mousedown(e),
-            mousemove: e => this.handle_mousemove(e),
+            wheel: (e: WheelEvent) => this.handle_wheel(e),
+            mouseleave: (e: MouseEvent) => this.handle_mouseleave(e),
+            mousedown: (e: MouseEvent) => this.handle_mousedown(e),
+            mousemove: (e: MouseEvent) => this.handle_mousemove(e),
             mouseup: () => this.handle_mouseup(),
             resize: () => this.handle_resize(),
         };
@@ -58,31 +86,32 @@ export default class CanvasControlBase {
         window.removeEventListener("resize", this._listeners.resize);
     }
 
-    mouse_to_canvas(x, y) {
+    mouse_to_canvas(x: number, y: number) {
         const rect = this.canvas.getBoundingClientRect();
-        const canvas_point = v.add(this.origin, v.scale(v.sub([x, -y], [rect.left, -rect.top]), 1 / this.size));
+        const canvas_point = this.origin.add(new Vector2D(x - rect.left, -(y - rect.top)).scale(1 / this.size));
         return canvas_point;
     }
 
-    handle_wheel(e) {
+    handle_wheel(e: WheelEvent) {
         const rect = this.canvas.getBoundingClientRect();
-        const canvas_point = v.sub([e.clientX, -e.clientY], [rect.left, -rect.top]);
-        const origin = v.sub(v.add(this.origin, v.scale(canvas_point, 1 / this.size)), v.scale(canvas_point, 1 / (this.size * (e.deltaY > 0 ? 1 / 1.1 : 1.1))));
-        this.size *= e.deltaY > 0 ? 1 / 1.1 : 1.1;
+        const scale = e.deltaY > 0 ? 1 / 1.1 : 1.1;
+        const canvas_point = new Vector2D(e.clientX - rect.left, -(e.clientY - rect.top)).scale(1 / this.size);
+        const origin = this.origin.add(canvas_point).sub(canvas_point.scale(1 / scale));
+        this.size *= scale;
         this.origin = origin;
         this.set_canvas();
         this.render_frame();
     }
 
-    handle_mouseleave(e) {
+    handle_mouseleave(e: MouseEvent) {
         this.tool_preview[this.tool_status.tool]?.[this.tool_status.status]?.(e);
     }
 
-    handle_mousedown(e) {
+    handle_mousedown(e: MouseEvent) {
         this.handle_tool_use(e);
     }
 
-    handle_tool_use(e) {
+    handle_tool_use(e: MouseEvent) {
         switch (this.tool_status.tool) {
             case "move":
                 if (e.which === 1 || e.which === 2) {
@@ -100,13 +129,13 @@ export default class CanvasControlBase {
         }
     }
 
-    handle_mousemove(e) {
+    handle_mousemove(e: MouseEvent) {
         if (document.elementFromPoint(e.clientX, e.clientY) === this.canvas) {
             this.canvas.style.cursor = this.default_cursor;
             this.tool_preview[this.tool_status.tool]?.[this.tool_status.status]?.(e);
         }
         if (!this.grabbing_canvas) return;
-        this.origin = v.add(this.origin, v.scale([this.mouse_x - e.clientX, -(this.mouse_y - e.clientY)], 1 / this.size));
+        this.origin = this.origin.add(new Vector2D(this.mouse_x - e.clientX, -(this.mouse_y - e.clientY)).scale(1 / this.size));
         this.mouse_x = e.clientX;
         this.mouse_y = e.clientY;
         this.set_canvas();
@@ -122,11 +151,11 @@ export default class CanvasControlBase {
         this.render_frame();
     }
 
-    hover_item_from_canvas(e) {
+    hover_item_from_canvas(e: MouseEvent) {
         // Implement by subclasses.
     }
 
-    tool_preview = {
+    tool_preview: any = {
         // Implement by subclasses.
     }
 
@@ -137,7 +166,7 @@ export default class CanvasControlBase {
         }
         this.ctx.setTransform(
             this.size, 0, 0, -this.size,
-            -this.origin[0] * this.size, this.origin[1] * this.size
+            -this.origin.x * this.size, this.origin.y * this.size
         );
     }
 
@@ -167,32 +196,28 @@ export default class CanvasControlBase {
     }
 
     clear() {
-        this.ctx.clearRect(...this.origin, this.canvas.width / this.size, -this.canvas.height / this.size);
+        this.ctx.clearRect(...this.origin.to_array(), this.canvas.width / this.size, -this.canvas.height / this.size);
     }
 
-    center_on(coordinates, x_percentage=0.5, y_percentage=0.5) {
+    center_on(coordinates: Vector2D, x_percentage=0.5, y_percentage=0.5) {
         const rect = this.canvas.getBoundingClientRect();
-        this.origin = v.sub(coordinates, [rect.width * x_percentage / this.size, -rect.height * y_percentage / this.size]);
+        this.origin = coordinates.sub(new Vector2D(rect.width * x_percentage, -rect.height * y_percentage).scale(1 / this.size));
         this.set_canvas();
     }
 
     get_canvas_center(x_percentage=0.5, y_percentage=0.5) {
         const rect = this.canvas.getBoundingClientRect();
-        return v.add(this.origin, [rect.width * x_percentage / (this.size), -rect.height * y_percentage / (this.size)]);
+        return this.origin.add(new Vector2D(rect.width * x_percentage, -rect.height * y_percentage).scale(1 / this.size));
     }
 
     // Choose the largest size that fits the bounding box in the canvas, and center the bounding box in the canvas.
     // Uses v.get_bounding_box to get the bounding box of the points.
-    set_bounding_box(box, padding_percentage=0) {
+    set_bounding_box(box: { min: Vector2D; max: Vector2D }, padding_percentage=0) {
         const rect = this.canvas.getBoundingClientRect();
-        const box_width = box.max[0] - box.min[0];
-        const box_height = box.max[1] - box.min[1];
-        this.size = Math.min(rect.width / box_width, rect.height / box_height);
+        const box_size = box.max.sub(box.min); // Width and height of the bounding box as a Vector2D
+        this.size = Math.min(rect.width / box_size.x, rect.height / box_size.y);
         this.size *= 1 - padding_percentage;
-        this.origin = [
-            (box.min[0] + box.max[0]) / 2 - rect.width / (2 * this.size),
-            (box.min[1] + box.max[1]) / 2 + rect.height / (2 * this.size)
-        ];
+        this.origin = box.max.add(box.min).scale(0.5).add(new Vector2D(-rect.width, rect.height).scale(0.5 / this.size));
         this.set_canvas();
     }
 
