@@ -1,6 +1,24 @@
-import $ from "jquery";
-import * as v from "vectors";
+import { Vector2D } from "./vectors.mjs";
 export default class CanvasControlBase {
+    canvas;
+    ctx;
+    animate;
+    frame_interval;
+    animation;
+    default_cursor;
+    tool_status;
+    moveable;
+    grabbing_canvas;
+    size;
+    origin;
+    mouse_x;
+    mouse_y;
+    next_id;
+    next_name;
+    selected_elements;
+    preview_elements;
+    name;
+    _listeners;
     constructor(canvas, { name = "main", moveable = true, animate = true, frame_interval = 10 } = {}) {
         this.canvas = canvas;
         this.ctx = canvas.getContext("2d");
@@ -12,7 +30,7 @@ export default class CanvasControlBase {
         this.moveable = moveable;
         this.grabbing_canvas = false;
         this.size = 1;
-        this.origin = [-this.canvas.clientWidth / (2 * this.size), this.canvas.clientHeight / (2 * this.size)];
+        this.origin = new Vector2D(-this.canvas.clientWidth, this.canvas.clientHeight).scale(1 / (2 * this.size));
         this.mouse_x = 0;
         this.mouse_y = 0;
         this.next_id = 0;
@@ -21,10 +39,10 @@ export default class CanvasControlBase {
         this.preview_elements = {};
         this.name = name;
         this._listeners = {
-            wheel: e => this.handle_wheel(e),
-            mouseleave: e => this.handle_mouseleave(e),
-            mousedown: e => this.handle_mousedown(e),
-            mousemove: e => this.handle_mousemove(e),
+            wheel: (e) => this.handle_wheel(e),
+            mouseleave: (e) => this.handle_mouseleave(e),
+            mousedown: (e) => this.handle_mousedown(e),
+            mousemove: (e) => this.handle_mousemove(e),
             mouseup: () => this.handle_mouseup(),
             resize: () => this.handle_resize(),
         };
@@ -56,14 +74,15 @@ export default class CanvasControlBase {
     }
     mouse_to_canvas(x, y) {
         const rect = this.canvas.getBoundingClientRect();
-        const canvas_point = v.add(this.origin, v.scale(v.sub([x, -y], [rect.left, -rect.top]), 1 / this.size));
+        const canvas_point = this.origin.add(new Vector2D(x - rect.left, -(y - rect.top)).scale(1 / this.size));
         return canvas_point;
     }
     handle_wheel(e) {
         const rect = this.canvas.getBoundingClientRect();
-        const canvas_point = v.sub([e.clientX, -e.clientY], [rect.left, -rect.top]);
-        const origin = v.sub(v.add(this.origin, v.scale(canvas_point, 1 / this.size)), v.scale(canvas_point, 1 / (this.size * (e.deltaY > 0 ? 1 / 1.1 : 1.1))));
-        this.size *= e.deltaY > 0 ? 1 / 1.1 : 1.1;
+        const scale = e.deltaY > 0 ? 1 / 1.1 : 1.1;
+        const canvas_point = new Vector2D(e.clientX - rect.left, -(e.clientY - rect.top)).scale(1 / this.size);
+        const origin = this.origin.add(canvas_point).sub(canvas_point.scale(1 / scale));
+        this.size *= scale;
         this.origin = origin;
         this.set_canvas();
         this.render_frame();
@@ -98,7 +117,7 @@ export default class CanvasControlBase {
         }
         if (!this.grabbing_canvas)
             return;
-        this.origin = v.add(this.origin, v.scale([this.mouse_x - e.clientX, -(this.mouse_y - e.clientY)], 1 / this.size));
+        this.origin = this.origin.add(new Vector2D(this.mouse_x - e.clientX, -(this.mouse_y - e.clientY)).scale(1 / this.size));
         this.mouse_x = e.clientX;
         this.mouse_y = e.clientY;
         this.set_canvas();
@@ -122,7 +141,7 @@ export default class CanvasControlBase {
             this.canvas.height = this.canvas.clientHeight;
             this.canvas.width = this.canvas.clientWidth;
         }
-        this.ctx.setTransform(this.size, 0, 0, -this.size, -this.origin[0] * this.size, this.origin[1] * this.size);
+        this.ctx.setTransform(this.size, 0, 0, -this.size, -this.origin.x * this.size, this.origin.y * this.size);
     }
     start_animation() {
         if (!this.animate)
@@ -148,29 +167,25 @@ export default class CanvasControlBase {
         // Implemented by subclasses.
     }
     clear() {
-        this.ctx.clearRect(...this.origin, this.canvas.width / this.size, -this.canvas.height / this.size);
+        this.ctx.clearRect(...this.origin.to_array(), this.canvas.width / this.size, -this.canvas.height / this.size);
     }
-    center_on(coordinates, x_percentage = 0.5, y_percentage = 0.5) {
+    center_on(coordinates, percentage = new Vector2D(0.5, 0.5)) {
         const rect = this.canvas.getBoundingClientRect();
-        this.origin = v.sub(coordinates, [rect.width * x_percentage / this.size, -rect.height * y_percentage / this.size]);
+        this.origin = coordinates.sub(new Vector2D(rect.width * percentage.x, -rect.height * percentage.y).scale(1 / this.size));
         this.set_canvas();
     }
-    get_canvas_center(x_percentage = 0.5, y_percentage = 0.5) {
+    get_canvas_center(percentage = new Vector2D(0.5, 0.5)) {
         const rect = this.canvas.getBoundingClientRect();
-        return v.add(this.origin, [rect.width * x_percentage / (this.size), -rect.height * y_percentage / (this.size)]);
+        return this.origin.add(new Vector2D(rect.width * percentage.x, -rect.height * percentage.y).scale(1 / this.size));
     }
     // Choose the largest size that fits the bounding box in the canvas, and center the bounding box in the canvas.
-    // Uses v.get_bounding_box to get the bounding box of the points.
+    // Tips: Use Vector2D.get_bounding_box to get the bounding box of the points.
     set_bounding_box(box, padding_percentage = 0) {
         const rect = this.canvas.getBoundingClientRect();
-        const box_width = box.max[0] - box.min[0];
-        const box_height = box.max[1] - box.min[1];
-        this.size = Math.min(rect.width / box_width, rect.height / box_height);
+        const box_size = box.max.sub(box.min); // Width and height of the bounding box as a Vector2D
+        this.size = Math.min(rect.width / box_size.x, rect.height / box_size.y);
         this.size *= 1 - padding_percentage;
-        this.origin = [
-            (box.min[0] + box.max[0]) / 2 - rect.width / (2 * this.size),
-            (box.min[1] + box.max[1]) / 2 + rect.height / (2 * this.size)
-        ];
+        this.origin = box.max.add(box.min).scale(0.5).add(new Vector2D(-rect.width, rect.height).scale(0.5 / this.size));
         this.set_canvas();
     }
     destroy() {

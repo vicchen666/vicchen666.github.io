@@ -20,14 +20,14 @@
         "imports": {
             "jquery": "https://cdn.jsdelivr.net/npm/jquery@4.0.0/+esm",
             "vectors": "/dist/vectors.mjs",
-            "canvas_control_base": "/dist/canvas_control_base.js",
-            "canvas_control": "/dist/lenses_and_mirrors/canvas_control.js",
-            "utils": "/dist/lenses_and_mirrors/utils.js",
-            "storage": "/dist/lenses_and_mirrors/storage.js"
+            "canvas_control_base": "/dist/canvas_control_base.mjs",
+            "canvas_control": "/dist/lenses_and_mirrors/canvas_control.mjs",
+            "utils": "/dist/lenses_and_mirrors/utils.mjs",
+            "storage": "/dist/lenses_and_mirrors/storage.mjs"
         }
     }
     </script>
-    <script type="module" src="dist/lenses_and_mirrors/main.js"></script>
+    <script type="module" src="dist/lenses_and_mirrors/main.mjs"></script>
 </head>
 
 <body class="blue-dark-theme">
@@ -55,14 +55,14 @@
                 </button>
             </header>
             <ul id="element-add" class="invisible scrollbar">
-                <li class="element-add-item"><button data-type="optical_elements">Convex Lens</button></li>
-                <li class="element-add-item"><button data-type="optical_elements">Concave Lens</button></li>
-                <li class="element-add-item"><button data-type="optical_elements">Convex Mirror</button></li>
-                <li class="element-add-item"><button data-type="optical_elements">Concave Mirror</button></li>
-                <li class="element-add-item"><button data-type="optical_elements">Flat Mirror</button></li>
-                <li class="element-add-item"><button data-type="optical_elements">Barrier</button></li>
-                <li class="element-add-item"><button data-type="light_sources">Point Source</button></li>
-                <li class="element-add-item"><button data-type="light_sources">Parallel Source</button></li>
+                <li class="element-add-item"><button data-type="convex_lens">Convex Lens</button></li>
+                <li class="element-add-item"><button data-type="concave_lens">Concave Lens</button></li>
+                <li class="element-add-item"><button data-type="convex_mirror">Convex Mirror</button></li>
+                <li class="element-add-item"><button data-type="concave_mirror">Concave Mirror</button></li>
+                <li class="element-add-item"><button data-type="flat_mirror">Flat Mirror</button></li>
+                <li class="element-add-item"><button data-type="barrier">Barrier</button></li>
+                <li class="element-add-item"><button data-type="point">Point Source</button></li>
+                <li class="element-add-item"><button data-type="parallel">Parallel Source</button></li>
             </ul>
             <ul id="element-list" class="scrollbar"></ul>
         </aside>

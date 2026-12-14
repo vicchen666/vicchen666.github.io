@@ -5,6 +5,8 @@ enum VectorError {
     Not2D = "Vectors must be 2D",
 }
 
+type Vector2DIntersectionResult = Vector2D | "infinite" | "none";
+
 export class Vector2D {
     x: number;
     y: number;
@@ -58,11 +60,12 @@ export class Vector2D {
         const dot_product = this.dot(v1, v2);
         const len_product = this.len(v1) * this.len(v2);
         if (len_product === 0) return 0;
-        const angle = Math.acos(dot_product / len_product);
+        const cos_theta = Math.min(Math.max(dot_product / len_product, -1), 1);
+        const angle = Math.acos(cos_theta) * 360 / TAU;
         if (directed) {
             const cross_product = v1.x * v2.y - v1.y * v2.x;
             if (cross_product < 0) {
-                return TAU - angle;
+                return 360 - angle;
             }
         }
         return angle;
@@ -79,7 +82,7 @@ export class Vector2D {
             if (point.y < min_y) min_y = point.y;
             if (point.y > max_y) max_y = point.y;
         }
-        return new Vector2D(min_x, min_y);
+        return { min: new Vector2D(min_x, min_y), max: new Vector2D(max_x, max_y) };
     }
     static polar_to_cartesian(r: number, theta: number) {
         const rad = theta * TAU / 360;
@@ -90,7 +93,7 @@ export class Vector2D {
         const theta = Math.atan2(v.y, v.x) * 360 / TAU;
         return { r, theta };
     }
-    static lineq2(a: Vector2D, b: Vector2D, c: Vector2D) {
+    static lineq2(a: Vector2D, b: Vector2D, c: Vector2D): Vector2DIntersectionResult {
         const delta = a.x * b.y - a.y * b.x;
         const delta_x = c.x * b.y - c.y * b.x;
         const delta_y = a.x * c.y - a.y * c.x;
@@ -101,36 +104,36 @@ export class Vector2D {
                 return "none";
             }
         }
-        return [delta_x / delta, delta_y / delta];
+        return new Vector2D(delta_x / delta, delta_y / delta);
     }
-    static line_intersection(point_a: Vector2D, vec_a: Vector2D, point_b: Vector2D, vec_b: Vector2D) {
+    static line_intersection(point_a: Vector2D, vec_a: Vector2D, point_b: Vector2D, vec_b: Vector2D): Vector2DIntersectionResult {
         const start_to_end = this.sub(point_b, point_a);
         const vec_ratio = this.lineq2(vec_a, this.scale(vec_b, -1), start_to_end);
-        if (vec_ratio === "infinite") return null;
-        if (vec_ratio === "none") return null;
-        return this.add(point_a, this.scale(vec_a, vec_ratio[0]!));
+        if (vec_ratio === "infinite") return vec_ratio;
+        if (vec_ratio === "none") return vec_ratio;
+        return this.add(point_a, this.scale(vec_a, vec_ratio.x));
     }
-    static ray_intersection(point_a: Vector2D, vec_a: Vector2D, point_b: Vector2D, vec_b: Vector2D) {
+    static ray_intersection(point_a: Vector2D, vec_a: Vector2D, point_b: Vector2D, vec_b: Vector2D): Vector2DIntersectionResult {
         const start_to_end = this.sub(point_b, point_a);
         const vec_ratio = this.lineq2(vec_a, this.scale(vec_b, -1), start_to_end);
-        if (vec_ratio === "infinite") return null;
-        if (vec_ratio === "none") return null;
-        if (vec_ratio[0]! < 0 || vec_ratio[1]! < 0) return null;
-        return this.add(point_a, this.scale(vec_a, vec_ratio[0]!));
+        if (vec_ratio === "infinite") return vec_ratio;
+        if (vec_ratio === "none") return vec_ratio;
+        if (vec_ratio.x < 0 || vec_ratio.y < 0) return "none";
+        return this.add(point_a, this.scale(vec_a, vec_ratio.x));
     }
-    static ray_seg_intersection(point_a: Vector2D, vec_a: Vector2D, start_b: Vector2D, end_b: Vector2D) {
+    static ray_seg_intersection(point_a: Vector2D, vec_a: Vector2D, start_b: Vector2D, end_b: Vector2D): Vector2DIntersectionResult {
         const vec_ratio = this.lineq2(vec_a, this.scale(this.sub(end_b, start_b), -1), this.sub(start_b, point_a));
-        if (vec_ratio === "infinite") return null;
-        if (vec_ratio === "none") return null;
-        if (vec_ratio[0]! < 0 || vec_ratio[1]! < 0 || vec_ratio[1]! > 1) return null;
-        return this.add(point_a, this.scale(vec_a, vec_ratio[0]!));
+        if (vec_ratio === "infinite") return vec_ratio;
+        if (vec_ratio === "none") return vec_ratio;
+        if (vec_ratio.x < 0 || vec_ratio.y < 0 || vec_ratio.y > 1) return "none";
+        return this.add(point_a, this.scale(vec_a, vec_ratio.x));
     }
-    static seg_intersection(start_a: Vector2D, end_a: Vector2D, start_b: Vector2D, end_b: Vector2D) {
+    static seg_intersection(start_a: Vector2D, end_a: Vector2D, start_b: Vector2D, end_b: Vector2D): Vector2DIntersectionResult {
         const vec_ratio = this.lineq2(this.sub(end_a, start_a), this.scale(this.sub(end_b, start_b), -1), this.sub(start_b, start_a));
-        if (vec_ratio === "infinite") return null;
-        if (vec_ratio === "none") return null;
-        if (vec_ratio[0]! < 0 || vec_ratio[0]! > 1 || vec_ratio[1]! < 0 || vec_ratio[1]! > 1) return null;
-        return this.add(start_a, this.scale(this.sub(end_a, start_a), vec_ratio[0]!));
+        if (vec_ratio === "infinite") return vec_ratio;
+        if (vec_ratio === "none") return vec_ratio;
+        if (vec_ratio.x < 0 || vec_ratio.x > 1 || vec_ratio.y < 0 || vec_ratio.y > 1) return "none";
+        return this.add(start_a, this.scale(this.sub(end_a, start_a), vec_ratio.x));
     }
     static point_to_line_point(point: Vector2D, origin: Vector2D, dir: Vector2D) {
         if (this.len(dir) === 0) return origin;
@@ -220,9 +223,11 @@ export function dot(a: number[], b: number[]) {
     return a.map((val, i) => val * b[i]!).reduce((result, val) => result + val);
 }
 export function len(v: number[]) {
+    if (v.length === 0) return 0;
     return Math.sqrt(v.map(val => val ** 2).reduce((result, val) => result + val));
 }
 export function unit(v: number[]) {
+    if (v.length === 0) return v;
     return scale(v, 1 / len(v));
 }
 /**

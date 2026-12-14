@@ -1,5 +1,3 @@
-import $ from "jquery";
-import * as v from "./vectors.mjs";
 import { Vector2D } from "./vectors.mjs";
 
 export default class CanvasControlBase {
@@ -199,19 +197,19 @@ export default class CanvasControlBase {
         this.ctx.clearRect(...this.origin.to_array(), this.canvas.width / this.size, -this.canvas.height / this.size);
     }
 
-    center_on(coordinates: Vector2D, x_percentage=0.5, y_percentage=0.5) {
+    center_on(coordinates: Vector2D, percentage: Vector2D = new Vector2D(0.5, 0.5)) {
         const rect = this.canvas.getBoundingClientRect();
-        this.origin = coordinates.sub(new Vector2D(rect.width * x_percentage, -rect.height * y_percentage).scale(1 / this.size));
+        this.origin = coordinates.sub(new Vector2D(rect.width * percentage.x, -rect.height * percentage.y).scale(1 / this.size));
         this.set_canvas();
     }
 
-    get_canvas_center(x_percentage=0.5, y_percentage=0.5) {
+    get_canvas_center(percentage: Vector2D = new Vector2D(0.5, 0.5)) {
         const rect = this.canvas.getBoundingClientRect();
-        return this.origin.add(new Vector2D(rect.width * x_percentage, -rect.height * y_percentage).scale(1 / this.size));
+        return this.origin.add(new Vector2D(rect.width * percentage.x, -rect.height * percentage.y).scale(1 / this.size));
     }
 
     // Choose the largest size that fits the bounding box in the canvas, and center the bounding box in the canvas.
-    // Uses v.get_bounding_box to get the bounding box of the points.
+    // Tips: Use Vector2D.get_bounding_box to get the bounding box of the points.
     set_bounding_box(box: { min: Vector2D; max: Vector2D }, padding_percentage=0) {
         const rect = this.canvas.getBoundingClientRect();
         const box_size = box.max.sub(box.min); // Width and height of the bounding box as a Vector2D
