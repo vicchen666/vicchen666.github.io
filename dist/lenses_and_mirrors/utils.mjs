@@ -117,6 +117,9 @@ export function message(type, text) {
         case "fail":
             $("#message-box").css("background-color", "var(--error-color)");
             break;
+        case "warn":
+            $("#message-box").css("background-color", "var(--warning-color)");
+            break;
     }
     $("#message-box").text(text).hide().fadeIn(500).delay(3000).fadeOut(1000);
 }

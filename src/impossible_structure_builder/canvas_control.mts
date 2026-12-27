@@ -1,57 +1,40 @@
 ﻿import $ from "jquery";
-import CanvasControlBase from "canvas_control_base";
-import * as v from "vectors";
-import { reload_element_settings } from "utils";
+import CanvasControlBase from "../canvas_control_base.mjs";
+import type { CanvasControlOptions } from "../canvas_control_base.mjs";
+import { Vector2D } from "../vectors.mjs";
+import { reload_element_settings } from "./utils.mjs";
+import * as m from "../map_helpers.mjs";
 
 const TAU = Math.PI * 2;
-
-/**
- * @template K, V
- * @param {Map<K, V>} map
- * @param {(value: V, key: K) => boolean} predicate
- * @returns {Map<K, V>}
- */
-function map_filter(map, predicate) {
-    return new Map(
-        [...map].filter(([key, value]) => predicate(value, key))
-    );
-}
-
-function map_includes(map, value) {
-    return [...map.values()].includes(value);
-}
-
-function map_reduce(map, reducer, initial_value) {
-    return [...map].reduce((accumulator, [key, value]) => reducer(accumulator, value, key), initial_value);
-}
-
-function map_map(map, mapper) {
-    return new Map(
-        [...map].map(([key, value]) => [key, mapper(value, key)])
-    );
-}
-
 export default class CanvasControl extends CanvasControlBase {
-    constructor(canvas, options={ animate: false }) {
+    vertices: Map<number, Vertex>;
+    beams: Map<number, Beam>;
+    axes: [Vector2D, Vector2D, Vector2D];
+    render_order: number[];
+    next_name: { vertex: number, beam: number };
+    preview_elements: { vertices: Vertex[], beams: Beam[], axes: Axis[] };
+
+    constructor(canvas: HTMLCanvasElement, options: CanvasControlOptions = { animate: false }) {
         super(canvas, options);
 
         // this.axes = [[Math.cos(TAU * 1/6), Math.sin(TAU * 1/6)], [-1, 0], [Math.cos(TAU * 5/6), Math.sin(TAU * 5/6)]]
         // this.axes = [[0, 1], [Math.cos(TAU * 7/12)*.5, Math.sin(TAU * 7/12)*.5], [Math.cos(TAU * 12/12), Math.sin(TAU * 12/12)]];
         // this.axes = [[0, 1], [Math.cos(TAU * 5/8)*.5, Math.sin(TAU * 5/8)*.5], [1, 0]];
         // this.axes = [[0, 1], [Math.cos(TAU * 7/12), Math.sin(TAU * 7/12)], [Math.cos(TAU * 11/12), Math.sin(TAU * 11/12)]];
-        // this.axes = this.axes.map(axis => v.scale(axis, 100));
+        // this.axes = this.axes.map(axis => Vector2D.scale(axis, 100));
 
         this.vertices = new Map();
         this.beams = new Map();
+        this.axes = [new Vector2D(), new Vector2D(), new Vector2D()];
         this.render_order = [];
         this.next_name = { vertex: 1, beam: 1 };
         this.preview_elements = { vertices: [], beams: [], axes: [] };
     }
 
-    set_axes(axes) {
+    set_axes(axes: [Vector2D, Vector2D, Vector2D]) {
         this.axes = axes;
-        this.settings.hover_dist.vertex = Math.max(...this.axes.map(axis => v.len(axis))) * 2 ** .5;
-        this.settings.hover_dist.beam = Math.max(...this.axes.map(axis => v.len(axis)));
+        this.settings.hover_dist.vertex = Math.max(...this.axes.map(axis => axis.len())) * 2 ** .5;
+        this.settings.hover_dist.beam = Math.max(...this.axes.map(axis => axis.len()));
     }
 
     settings = {
@@ -65,19 +48,22 @@ export default class CanvasControl extends CanvasControlBase {
         hovered_style: "#add8e680",
         selected_style: "#ade6b5cc",
         outline_style: "#ffff00",
-        fill_styles: { vertex: ["#ffffff", "#808080", "#000000"], beam: ["#ffffff", "#808080", "#000000"] },
+        fill_styles: {
+            vertex: ["#ffffff", "#808080", "#000000"] as [string, string, string],
+            beam: ["#ffffff", "#808080", "#000000"] as [string, string, string]
+        },
         seal_cracks_line_width: 1,
     };
 
     tool_preview = {
         "select": {
-            "select_element": e => {
+            "select_element": (e: MouseEvent) => {
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 this.vertices.forEach((vertex, id) => {
-                    const dist = v.len(v.sub(vertex.position, canvas_point));
+                    const dist = vertex.position.sub(canvas_point).len();
                     if (dist > this.settings.hover_dist.vertex) return;
                     if (dist > nearest_dist) return;
                     if (this.selected_elements.selected.includes(id)) return;
@@ -94,7 +80,7 @@ export default class CanvasControl extends CanvasControlBase {
                 }
 
                 this.beams.forEach((beam, id) => {
-                    const dist = v.point_to_seg_dist(canvas_point, beam.vertices[0].position, beam.vertices[1].position);
+                    const dist = Vector2D.point_to_seg_dist(canvas_point, beam.vertices[0].position, beam.vertices[1].position);
                     if (dist > this.settings.hover_dist.beam) return;
                     if (dist > nearest_dist) return;
                     if (this.selected_elements.selected.includes(id)) return;
@@ -113,7 +99,7 @@ export default class CanvasControl extends CanvasControlBase {
             },
         },
         "add-vertex-click": {
-            "add_vertex": e => {
+            "add_vertex": (e: MouseEvent) => {
                 this.preview_elements.vertices = [];
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
                 this.preview_elements.vertices.push(this.create_vertex(canvas_point, { preview: true }));
@@ -122,13 +108,13 @@ export default class CanvasControl extends CanvasControlBase {
             },
         },
         "add-vertex-beam": {
-            "select_beam": e => {
+            "select_beam": (e: MouseEvent) => {
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 this.beams.forEach((beam, id) => {
-                    const dist = v.point_to_seg_dist(canvas_point, beam.vertices[0].position, beam.vertices[1].position);
+                    const dist = Vector2D.point_to_seg_dist(canvas_point, beam.vertices[0].position, beam.vertices[1].position);
                     if (dist > this.settings.hover_dist.beam) return;
                     if (dist > nearest_dist) return;
 
@@ -144,18 +130,18 @@ export default class CanvasControl extends CanvasControlBase {
                 }
                 this.render_frame();
             },
-            "add_vertex": e => {
+            "add_vertex": (e: MouseEvent) => {
                 this.preview_elements.vertices = [];
                 this.preview_elements.beams[this.preview_elements.beams.length - 1]?.destroy();
                 this.preview_elements.beams[this.preview_elements.beams.length - 2]?.destroy();
                 this.preview_elements.beams = [];
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
-                const beam = this.beams.get(this.selected_elements.selected[0]);
-                const point = v.point_to_seg_point(canvas_point, beam.vertices[0].position, beam.vertices[1].position);
+                const beam = this.beams.get(this.selected_elements.selected[0]!)!;
+                const point = Vector2D.point_to_seg_point(canvas_point, beam.vertices[0].position, beam.vertices[1].position);
                 let vertex;
                 if (point === beam.vertices[0].position || point === beam.vertices[1].position) {
-                    vertex = this.create_vertex(v.scale(v.add(beam.vertices[0].position, beam.vertices[1].position), 0.5), { preview: true });
+                    vertex = this.create_vertex(beam.vertices[0].position.add(beam.vertices[1].position).scale(0.5), { preview: true });
                 } else {
                     vertex = this.create_vertex(point, { preview: true });
                 }
@@ -168,13 +154,13 @@ export default class CanvasControl extends CanvasControlBase {
             },
         },
         "extrude-vertex-vertex": {
-            "select_vertex": e => {
+            "select_vertex": (e: MouseEvent) => {
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 this.vertices.forEach((vertex, id) => {
-                    const dist = v.len(v.sub(vertex.position, canvas_point));
+                    const dist = vertex.position.sub(canvas_point).len();
                     if (dist > this.settings.hover_dist.vertex) return;
                     if (dist > nearest_dist) return;
                     if (vertex.beams.size === 6) return;
@@ -191,27 +177,30 @@ export default class CanvasControl extends CanvasControlBase {
                 }
                 this.render_frame();
             },
-            "add_vertex": e => {
+            "add_vertex": (e: MouseEvent) => {
                 this.preview_elements.beams[this.preview_elements.beams.length - 1]?.destroy();
                 this.preview_elements.beams = [];
                 this.preview_elements.vertices = [];
 
-                const vertex = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]);
-                const unit_axes = map_filter(this.generate_axis_map(true), (_, key) => !vertex.beams.has(key));
+                const vertex = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]!)!;
+                const unit_axes = m.map_filter(this.generate_axis_map(true), (_, key) => !vertex.beams.has(key));
 
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
-                const dot_prods = map_map(unit_axes, axis_vec => v.dot(axis_vec, v.sub(canvas_point, vertex.position)));
-                const nearest_axis = map_reduce(dot_prods,
+                const dot_prods = m.map_map(unit_axes, axis_vec => Vector2D.dot(axis_vec, canvas_point.sub(vertex.position)));
+                const nearest_axis = m.map_reduce(dot_prods,
                     (best, value, key) => value > best.value ? { key, value } : best,
-                    { key: null, value: -Infinity }
+                    { key: 0, value: -Infinity }
                 );
-                if (dot_prods.get(nearest_axis.key) < 0) {
+
+                // If the dot product is negative, the mouse is pointing in the opposite direction of the axis, so we don't want to select that axis
+                // nearest_axis.key won't be null because the vertex with all 6 beams will not be selectable in the first place, so there will always be at least one axis to select
+                if (dot_prods.get(nearest_axis.key)! < 0) {
                     this.render_frame();
                     return;
                 };
 
-                const projected_direction = v.scale(unit_axes.get(nearest_axis.key), dot_prods.get(nearest_axis.key));
-                const new_vertex = this.create_vertex(v.add(vertex.position, projected_direction), { preview: true });
+                const projected_direction = unit_axes.get(nearest_axis.key)!.scale(dot_prods.get(nearest_axis.key)!);
+                const new_vertex = this.create_vertex(vertex.position.add(projected_direction), { preview: true });
                 this.preview_elements.vertices.push(new_vertex);
                 this.preview_elements.beams.push(this.create_beam([vertex, new_vertex], Math.abs(nearest_axis.key), { preview: true }));
                 this.canvas.style.cursor = "pointer";
@@ -219,13 +208,13 @@ export default class CanvasControl extends CanvasControlBase {
             },
         },
         "extrude-vertex-length": {
-            "select_vertex": e => {
+            "select_vertex": (e: MouseEvent) => {
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 this.vertices.forEach((vertex, id) => {
-                    const dist = v.len(v.sub(vertex.position, canvas_point));
+                    const dist = vertex.position.sub(canvas_point).len();
                     if (dist > this.settings.hover_dist.vertex) return;
                     if (dist > nearest_dist) return;
                     if (vertex.beams.size === 6) return;
@@ -242,19 +231,22 @@ export default class CanvasControl extends CanvasControlBase {
                 }
                 this.render_frame();
             },
-            "select_axis": e => {
+            "select_axis": (e: MouseEvent) => {
                 this.preview_elements.axes = [];
 
-                const vertex = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]);
-                const unit_axes = map_filter(this.generate_axis_map(true), (_, key) => !vertex.beams.has(key));
+                const vertex = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]!)!;
+                const unit_axes = m.map_filter(this.generate_axis_map(true), (_, key) => !vertex.beams.has(key));
 
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
-                const dot_prods = map_map(unit_axes, axis_vec => v.dot(axis_vec, v.sub(canvas_point, vertex.position)));
-                const nearest_axis = map_reduce(dot_prods,
+                const dot_prods = m.map_map(unit_axes, axis_vec => Vector2D.dot(axis_vec, canvas_point.sub(vertex.position)));
+                const nearest_axis = m.map_reduce(dot_prods,
                     (best, value, key) => value > best.value ? { key, value } : best,
-                    { key: null, value: -Infinity }
+                    { key: 0, value: -Infinity }
                 );
-                if (dot_prods.get(nearest_axis.key) < 0) {
+
+                // If the dot product is negative, the mouse is pointing in the opposite direction of the axis, so we don't want to select that axis
+                // nearest_axis.key won't be null because the vertex with all 6 beams will not be selectable in the first place, so there will always be at least one axis to select
+                if (dot_prods.get(nearest_axis.key)! < 0) {
                     this.render_frame();
                     return;
                 };
@@ -263,17 +255,17 @@ export default class CanvasControl extends CanvasControlBase {
                 this.canvas.style.cursor = "pointer";
                 this.render_frame();
             },
-            "enter_length": e => {
+            "enter_length": (e: MouseEvent) => {
             },
         },
         "connect-vertices": {
-            "select_vertex": e => {
+            "select_vertex": (e: MouseEvent) => {
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 this.vertices.forEach((vertex, id) => {
-                    const dist = v.len(v.sub(vertex.position, canvas_point));
+                    const dist = vertex.position.sub(canvas_point).len();
                     if (dist > this.settings.hover_dist.vertex) return;
                     if (dist > nearest_dist) return;
                     if (vertex.beams.size === 6) return;
@@ -290,33 +282,34 @@ export default class CanvasControl extends CanvasControlBase {
                 }
                 this.render_frame();
             },
-            "select_vertex_2": e => {
+            "select_vertex_2": (e: MouseEvent) => {
                 this.preview_elements.beams[this.preview_elements.beams.length - 1]?.destroy();
                 this.preview_elements.beams = [];
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
-                const vertex1 = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]);
+                const vertex1 = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]!)!;
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 let nearest_direction = 0;
                 this.vertices.forEach((vertex, id) => {
-                    const dist = v.len(v.sub(vertex.position, canvas_point));
+                    const dist = vertex.position.sub(canvas_point).len();
                     if (dist > this.settings.hover_dist.vertex) return;
                     if (dist > nearest_dist) return;
                     if (this.selected_elements.selected.includes(id)) return;
                     if (vertex.beams.size === 6) return;
-                    const directions = map_filter(
+                    const directions = m.map_filter(
                         this.generate_axis_map(true),
                         (_, key) => !vertex1.beams.has(key) && !vertex.beams.has(-key)
                     );
-                    const direction = map_reduce(directions,
+                    const direction = m.map_reduce(directions,
                         (best, axis_vec, key) => {
-                            const dist = v.point_to_line_dist(vertex1.position, vertex.position, axis_vec);
-                            if (v.dot(v.sub(vertex.position, vertex1.position), axis_vec) < 0) return best;
+                            const dist = Vector2D.point_to_line_dist(vertex1.position, vertex.position, axis_vec);
+                            if (Vector2D.dot(vertex.position.sub(vertex1.position), axis_vec) < 0) return best;
                             return dist < best.dist ? { key, dist } : best;
                         },
-                        { key: null, dist: Infinity }
+                        { key: 0, dist: Infinity }
                     );
+
                     if (direction.dist > this.settings.vertex_connect_length_threshold) return;
 
                     nearest_id = id;
@@ -326,7 +319,7 @@ export default class CanvasControl extends CanvasControlBase {
 
                 if (nearest_id !== -1) {
                     this.selected_elements.hovered = nearest_id;
-                    this.preview_elements.beams.push(this.create_beam([this.vertices.get(this.selected_elements.selected[0]), this.vertices.get(nearest_id)], Math.abs(nearest_direction), { preview: true }));
+                    this.preview_elements.beams.push(this.create_beam([this.vertices.get(this.selected_elements.selected[0]!)!, this.vertices.get(nearest_id)!], Math.abs(nearest_direction), { preview: true }));
                     this.canvas.style.cursor = "pointer";
                 } else {
                     this.selected_elements.hovered = -1;
@@ -335,13 +328,13 @@ export default class CanvasControl extends CanvasControlBase {
             },
         },
         "connect-vertex-along-axes": {
-            "select_vertex": e => {
+            "select_vertex": (e: MouseEvent) => {
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 this.vertices.forEach((vertex, id) => {
-                    const dist = v.len(v.sub(vertex.position, canvas_point));
+                    const dist = vertex.position.sub(canvas_point).len();
                     if (dist > this.settings.hover_dist.vertex) return;
                     if (dist > nearest_dist) return;
                     if (vertex.beams.size === 6) return;
@@ -358,19 +351,20 @@ export default class CanvasControl extends CanvasControlBase {
                 }
                 this.render_frame();
             },
-            "select_axis": e => {
+            "select_axis": (e: MouseEvent) => {
                 this.preview_elements.axes = [];
 
-                const vertex = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]);
-                const unit_axes = map_filter(this.generate_axis_map(true), (_, key) => !vertex.beams.has(key));
+                const vertex = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]!)!;
+                const unit_axes = m.map_filter(this.generate_axis_map(true), (_, key) => !vertex.beams.has(key));
 
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
-                const dot_prods = map_map(unit_axes, axis_vec => v.dot(axis_vec, v.sub(canvas_point, vertex.position)));
-                const nearest_axis = map_reduce(dot_prods,
+                const dot_prods = m.map_map(unit_axes, axis_vec => Vector2D.dot(axis_vec, canvas_point.sub(vertex.position)));
+                const nearest_axis = m.map_reduce(dot_prods,
                     (best, value, key) => value > best.value ? { key, value } : best,
-                    { key: null, value: -Infinity }
+                    { key: 0, value: -Infinity }
                 );
-                if (dot_prods.get(nearest_axis.key) < 0) {
+
+                if (dot_prods.get(nearest_axis.key)! < 0) {
                     this.render_frame();
                     return;
                 };
@@ -379,28 +373,28 @@ export default class CanvasControl extends CanvasControlBase {
                 this.canvas.style.cursor = "pointer";
                 this.render_frame();
             },
-            "select_vertex_2": e => {
+            "select_vertex_2": (e: MouseEvent) => {
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
-                const vertex1 = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]);
-                const direction1 = this.preview_elements.axes[0].direction;
-                const direction1_vec = this.generate_axis_map().get(direction1);
+                const vertex1 = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]!)!;
+                const direction1 = this.preview_elements.axes[0]!.direction;
+                const direction1_vec = this.generate_axis_map().get(direction1)!;
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 this.vertices.forEach((vertex, id) => {
-                    const dist = v.len(v.sub(vertex.position, canvas_point));
+                    const dist = vertex.position.sub(canvas_point).len();
                     if (dist > this.settings.hover_dist.vertex) return;
                     if (dist > nearest_dist) return;
                     if (this.selected_elements.selected.includes(id)) return;
                     if (vertex.beams.size === 6) return;
                     // Return if the axis of vertex 1 doesn't intersect with all the axis of the vertex
-                    const intersecting_axes = map_filter(this.generate_axis_map(true), (axis, key) => {
+                    const intersecting_axes = m.map_filter(this.generate_axis_map(true), (axis, key) => {
                         if (vertex.beams.has(key)) return false;
                         if (Math.abs(key) === Math.abs(direction1)) return false;
-                        const intersection = v.ray_intersection(vertex1.position, direction1_vec, vertex.position, axis);
-                        if (intersection === null) return false;
-                        if (v.len(v.sub(vertex.position, intersection)) < this.settings.vertex_connect_length_threshold) return false;
-                        if (v.len(v.sub(vertex1.position, intersection)) < this.settings.vertex_connect_length_threshold) return false;
+                        const intersection = Vector2D.ray_intersection(vertex1.position, direction1_vec, vertex.position, axis);
+                        if (intersection === "infinite" || intersection === "none") return false;
+                        if (vertex.position.sub(intersection).len() < this.settings.vertex_connect_length_threshold) return false;
+                        if (vertex1.position.sub(intersection).len() < this.settings.vertex_connect_length_threshold) return false;
                         return true;
                     });
                     if (intersecting_axes.size === 0) return;
@@ -417,40 +411,44 @@ export default class CanvasControl extends CanvasControlBase {
                 }
                 this.render_frame();
             },
-            "select_axis_2": e => {
-                this.preview_elements.axes[0].show = true;
+            "select_axis_2": (e: MouseEvent) => {
+                this.preview_elements.axes[0]!.show = true;
                 this.preview_elements.vertices = [];
                 this.preview_elements.beams[this.preview_elements.beams.length - 2]?.destroy();
                 this.preview_elements.beams[this.preview_elements.beams.length - 1]?.destroy();
                 this.preview_elements.beams = [];
 
-                const vertex1 = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 2]);
-                const vertex2 = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]);
-                const direction1 = this.preview_elements.axes[0].direction;
-                const direction1_vec = this.generate_axis_map().get(direction1);
-                const unit_axes = map_filter(this.generate_axis_map(true), (axis_vec, key) => {
+                const vertex1 = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 2]!)!;
+                const vertex2 = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]!)!;
+                const direction1 = this.preview_elements.axes[0]!.direction;
+                const direction1_vec = this.generate_axis_map().get(direction1)!;
+                const unit_axes = m.map_filter(this.generate_axis_map(true), (axis_vec, key) => {
                     if (vertex2.beams.has(key)) return false;
                     if (Math.abs(key) === Math.abs(direction1)) return false;
-                    const intersection = v.ray_intersection(vertex1.position, direction1_vec, vertex2.position, axis_vec);
-                    if (intersection === null) return false;
-                    if (v.len(v.sub(vertex2.position, intersection)) < this.settings.vertex_connect_length_threshold) return false;
-                    if (v.len(v.sub(vertex1.position, intersection)) < this.settings.vertex_connect_length_threshold) return false;
+                    const intersection = Vector2D.ray_intersection(vertex1.position, direction1_vec, vertex2.position, axis_vec);
+                    if (intersection === "infinite" || intersection === "none") return false;
+                    if (vertex2.position.sub(intersection).len() < this.settings.vertex_connect_length_threshold) return false;
+                    if (vertex1.position.sub(intersection).len() < this.settings.vertex_connect_length_threshold) return false;
                     return true;
                 });
 
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
-                const dot_prods = map_map(unit_axes, axis_vec => v.dot(axis_vec, v.sub(canvas_point, vertex2.position)));
-                const nearest_axis = map_reduce(dot_prods,
+                const dot_prods = m.map_map(unit_axes, axis_vec => Vector2D.dot(axis_vec, canvas_point.sub(vertex2.position)));
+                const nearest_axis = m.map_reduce(dot_prods,
                     (best, value, key) => value > best.value ? { key, value } : best,
-                    { key: null, value: -Infinity }
+                    { key: 0, value: -Infinity }
                 );
-                if (dot_prods.get(nearest_axis.key) < 0) {
+    
+                if (dot_prods.get(nearest_axis.key)! < 0) {
                     this.render_frame();
                     return;
                 };
 
-                this.preview_elements.axes[0].show = false;
-                const new_vertex = this.create_vertex(v.ray_intersection(vertex1.position, direction1_vec, vertex2.position, unit_axes.get(nearest_axis.key)), { preview: true });
+                this.preview_elements.axes[0]!.show = false;
+                const intersection = Vector2D.ray_intersection(vertex1.position, direction1_vec, vertex2.position, unit_axes.get(nearest_axis.key)!);
+                if (intersection === "infinite" || intersection === "none") return;
+
+                const new_vertex = this.create_vertex(intersection, { preview: true });
                 this.preview_elements.vertices.push(new_vertex);
                 this.preview_elements.beams.push(this.create_beam([vertex1, new_vertex], Math.abs(direction1), { preview: true }));
                 this.preview_elements.beams.push(this.create_beam([vertex2, new_vertex], Math.abs(nearest_axis.key), { preview: true }));
@@ -459,13 +457,13 @@ export default class CanvasControl extends CanvasControlBase {
             },
         },
         "connect-vertex-beam":{
-            "select_vertex": e => {
+            "select_vertex": (e: MouseEvent) => {
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 this.vertices.forEach((vertex, id) => {
-                    const dist = v.len(v.sub(vertex.position, canvas_point));
+                    const dist = vertex.position.sub(canvas_point).len();
                     if (dist > this.settings.hover_dist.vertex) return;
                     if (dist > nearest_dist) return;
                     if (vertex.beams.size === 6) return;
@@ -482,19 +480,20 @@ export default class CanvasControl extends CanvasControlBase {
                 }
                 this.render_frame();
             },
-            "select_axis": e => {
+            "select_axis": (e: MouseEvent) => {
                 this.preview_elements.axes = [];
 
-                const vertex = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]);
-                const unit_axes = map_filter(this.generate_axis_map(true), (_, key) => !vertex.beams.has(key));
+                const vertex = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]!)!;
+                const unit_axes = m.map_filter(this.generate_axis_map(true), (_, key) => !vertex.beams.has(key));
 
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
-                const dot_prods = map_map(unit_axes, axis_vec => v.dot(axis_vec, v.sub(canvas_point, vertex.position)));
-                const nearest_axis = map_reduce(dot_prods,
+                const dot_prods = m.map_map(unit_axes, axis_vec => Vector2D.dot(axis_vec, canvas_point.sub(vertex.position)));
+                const nearest_axis = m.map_reduce(dot_prods,
                     (best, value, key) => value > best.value ? { key, value } : best,
-                    { key: null, value: -Infinity }
+                    { key: 0, value: -Infinity }
                 );
-                if (dot_prods.get(nearest_axis.key) < 0) {
+
+                if (dot_prods.get(nearest_axis.key)! < 0) {
                     this.render_frame();
                     return;
                 };
@@ -503,30 +502,31 @@ export default class CanvasControl extends CanvasControlBase {
                 this.canvas.style.cursor = "pointer";
                 this.render_frame();
             },
-            "select_beam": e => {
-                this.preview_elements.axes[0].show = true;
+            "select_beam": (e: MouseEvent) => {
+                this.preview_elements.axes[0]!.show = true;
                 this.preview_elements.vertices = [];
                 this.preview_elements.beams[this.preview_elements.beams.length - 1]?.destroy();
                 this.preview_elements.beams[this.preview_elements.beams.length - 2]?.destroy();
                 this.preview_elements.beams[this.preview_elements.beams.length - 3]?.destroy();
                 this.preview_elements.beams = [];
                 if (this.beams.has(this.selected_elements.hovered)) {
-                    this.beams.get(this.selected_elements.hovered).show = true;
-                    this.beams.get(this.selected_elements.hovered).assign_vertices();
+                    this.beams.get(this.selected_elements.hovered)!.show = true;
+                    this.beams.get(this.selected_elements.hovered)!.assign_vertices();
                 }
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
-                const vertex1 = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]);
-                const direction1 = this.preview_elements.axes[0].direction;
-                const direction1_vec = this.generate_axis_map().get(direction1);
+                const vertex1 = this.vertices.get(this.selected_elements.selected[this.selected_elements.selected.length - 1]!)!;
+                const direction1 = this.preview_elements.axes[0]!.direction;
+                const direction1_vec = this.generate_axis_map().get(direction1)!;
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 this.beams.forEach((beam, id) => {
-                    const dist = v.point_to_seg_dist(canvas_point, beam.vertices[0].position, beam.vertices[1].position);
+                    const dist = Vector2D.point_to_seg_dist(canvas_point, beam.vertices[0].position, beam.vertices[1].position);
                     if (dist > this.settings.hover_dist.beam) return;
                     if (dist > nearest_dist) return;
-                    if (map_includes(vertex1.beams, beam)) return;
-                    if (v.ray_seg_intersection(vertex1.position, direction1_vec, beam.vertices[0].position, beam.vertices[1].position) === null) return;
+                    if (m.map_includes(vertex1.beams, beam)) return;
+                    const intersection = Vector2D.ray_seg_intersection(vertex1.position, direction1_vec, beam.vertices[0].position, beam.vertices[1].position);
+                    if (intersection === "infinite" || intersection === "none") return;
 
                     nearest_id = id;
                     nearest_dist = dist;
@@ -537,27 +537,30 @@ export default class CanvasControl extends CanvasControlBase {
                     return;
                 }
 
-                this.preview_elements.axes[0].show = false;
+                this.preview_elements.axes[0]!.show = false;
                 this.selected_elements.hovered = nearest_id;
-                this.beams.get(nearest_id).show = false;
-                this.beams.get(nearest_id).destroy();
-                const vertex2 = this.create_vertex(v.ray_seg_intersection(vertex1.position, direction1_vec, this.beams.get(nearest_id).vertices[0].position, this.beams.get(nearest_id).vertices[1].position), { preview: true });
+                this.beams.get(nearest_id)!.show = false;
+                this.beams.get(nearest_id)!.destroy();
+                const intersection = Vector2D.ray_seg_intersection(vertex1.position, direction1_vec, this.beams.get(nearest_id)!.vertices[0].position, this.beams.get(nearest_id)!.vertices[1].position);
+                if (intersection === "infinite" || intersection === "none") return;
+
+                const vertex2 = this.create_vertex(intersection, { preview: true });
                 this.preview_elements.vertices.push(vertex2);
                 this.preview_elements.beams.push(this.create_beam([vertex1, vertex2], Math.abs(direction1), { preview: true }));
-                this.preview_elements.beams.push(this.create_beam([vertex2, this.beams.get(nearest_id).vertices[0]], this.beams.get(nearest_id).direction, { preview: true }));
-                this.preview_elements.beams.push(this.create_beam([vertex2, this.beams.get(nearest_id).vertices[1]], this.beams.get(nearest_id).direction, { preview: true }));
+                this.preview_elements.beams.push(this.create_beam([vertex2, this.beams.get(nearest_id)!.vertices[0]], this.beams.get(nearest_id)!.direction, { preview: true }));
+                this.preview_elements.beams.push(this.create_beam([vertex2, this.beams.get(nearest_id)!.vertices[1]], this.beams.get(nearest_id)!.direction, { preview: true }));
                 this.canvas.style.cursor = "pointer";
                 this.render_frame(); 
             },
         },
         "add-beam-intersection": {
-            "select_beam": e => {
+            "select_beam": (e: MouseEvent) => {
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 this.beams.forEach((beam, id) => {
-                    const dist = v.point_to_seg_dist(canvas_point, beam.vertices[0].position, beam.vertices[1].position);
+                    const dist = Vector2D.point_to_seg_dist(canvas_point, beam.vertices[0].position, beam.vertices[1].position);
                     if (dist > this.settings.hover_dist.beam) return;
                     if (dist > nearest_dist) return;
 
@@ -573,31 +576,32 @@ export default class CanvasControl extends CanvasControlBase {
                 }
                 this.render_frame();
             },
-            "select_beam_2": e => {
+            "select_beam_2": (e: MouseEvent) => {
                 this.preview_elements.vertices = [];
                 this.preview_elements.beams[this.preview_elements.beams.length - 1]?.destroy();
                 this.preview_elements.beams[this.preview_elements.beams.length - 2]?.destroy();
                 this.preview_elements.beams[this.preview_elements.beams.length - 3]?.destroy();
                 this.preview_elements.beams[this.preview_elements.beams.length - 4]?.destroy();
                 this.preview_elements.beams = [];
-                this.beams.get(this.selected_elements.selected[0]).show = true;
-                this.beams.get(this.selected_elements.selected[0]).assign_vertices();
+                this.beams.get(this.selected_elements.selected[0]!)!.show = true;
+                this.beams.get(this.selected_elements.selected[0]!)!.assign_vertices();
                 if (this.beams.has(this.selected_elements.hovered)) {
-                    this.beams.get(this.selected_elements.hovered).show = true;
-                    this.beams.get(this.selected_elements.hovered).assign_vertices();
+                    this.beams.get(this.selected_elements.hovered)!.show = true;
+                    this.beams.get(this.selected_elements.hovered)!.assign_vertices();
                 }
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
-                const beam1 = this.beams.get(this.selected_elements.selected[0]);
+                const beam1 = this.beams.get(this.selected_elements.selected[0]!)!;
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 this.beams.forEach((beam, id) => {
-                    const dist = v.point_to_seg_dist(canvas_point, beam.vertices[0].position, beam.vertices[1].position);
+                    const dist = Vector2D.point_to_seg_dist(canvas_point, beam.vertices[0].position, beam.vertices[1].position);
                     if (dist > this.settings.hover_dist.beam) return;
                     if (dist > nearest_dist) return;
                     if (this.selected_elements.selected.includes(id)) return;
-                    if (beam1.vertices.some(vertex => map_includes(vertex.beams, beam))) return;
-                    if (v.seg_intersection(beam1.vertices[0].position, beam1.vertices[1].position, beam.vertices[0].position, beam.vertices[1].position) === null) return;
+                    if (beam1.vertices.some(vertex => m.map_includes(vertex.beams, beam))) return;
+                    const intersection = Vector2D.seg_intersection(beam1.vertices[0].position, beam1.vertices[1].position, beam.vertices[0].position, beam.vertices[1].position);
+                    if (intersection === "infinite" || intersection === "none") return;
 
                     nearest_id = id;
                     nearest_dist = dist;
@@ -611,12 +615,15 @@ export default class CanvasControl extends CanvasControlBase {
                 this.selected_elements.hovered = nearest_id;
                 beam1.show = false;
                 beam1.destroy();
-                this.beams.get(nearest_id).show = false;
-                this.beams.get(nearest_id).destroy();
-                const vertex = this.create_vertex(v.seg_intersection(beam1.vertices[0].position, beam1.vertices[1].position, this.beams.get(nearest_id).vertices[0].position, this.beams.get(nearest_id).vertices[1].position), { preview: true });
+                this.beams.get(nearest_id)!.show = false;
+                this.beams.get(nearest_id)!.destroy();
+                const intersection = Vector2D.seg_intersection(beam1.vertices[0].position, beam1.vertices[1].position, this.beams.get(nearest_id)!.vertices[0].position, this.beams.get(nearest_id)!.vertices[1].position);
+                if (intersection === "infinite" || intersection === "none") return;
+
+                const vertex = this.create_vertex(intersection, { preview: true });
                 this.preview_elements.vertices.push(vertex);
-                this.preview_elements.beams.push(this.create_beam([vertex, this.beams.get(nearest_id).vertices[0]], this.beams.get(nearest_id).direction, { preview: true }));
-                this.preview_elements.beams.push(this.create_beam([vertex, this.beams.get(nearest_id).vertices[1]], this.beams.get(nearest_id).direction, { preview: true }));
+                this.preview_elements.beams.push(this.create_beam([vertex, this.beams.get(nearest_id)!.vertices[0]], this.beams.get(nearest_id)!.direction, { preview: true }));
+                this.preview_elements.beams.push(this.create_beam([vertex, this.beams.get(nearest_id)!.vertices[1]], this.beams.get(nearest_id)!.direction, { preview: true }));
                 this.preview_elements.beams.push(this.create_beam([vertex, beam1.vertices[0]], beam1.direction, { preview: true }));
                 this.preview_elements.beams.push(this.create_beam([vertex, beam1.vertices[1]], beam1.direction, { preview: true }));
                 this.canvas.style.cursor = "pointer";
@@ -624,13 +631,13 @@ export default class CanvasControl extends CanvasControlBase {
             },
         },
         "delete-vertex": {
-            "select_vertex": e => {
+            "select_vertex": (e: MouseEvent) => {
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 this.vertices.forEach((vertex, id) => {
-                    const dist = v.len(v.sub(vertex.position, canvas_point));
+                    const dist = vertex.position.sub(canvas_point).len();
                     if (dist > this.settings.hover_dist.vertex) return;
                     if (dist > nearest_dist) return;
 
@@ -648,13 +655,13 @@ export default class CanvasControl extends CanvasControlBase {
             },
         },
         "dissolve-vertex": {
-            "select_vertex": e => {
+            "select_vertex": (e: MouseEvent) => {
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 this.vertices.forEach((vertex, id) => {
-                    const dist = v.len(v.sub(vertex.position, canvas_point));
+                    const dist = vertex.position.sub(canvas_point).len();
                     if (dist > this.settings.hover_dist.vertex) return;
                     if (dist > nearest_dist) return;
 
@@ -672,13 +679,13 @@ export default class CanvasControl extends CanvasControlBase {
             },
         },
         "delete-beam": {
-            "select_beam": e => {
+            "select_beam": (e: MouseEvent) => {
                 const canvas_point = this.mouse_to_canvas(e.clientX, e.clientY);
 
                 let nearest_id = -1;
                 let nearest_dist = Infinity;
                 this.beams.forEach((beam, id) => {
-                    const dist = v.point_to_seg_dist(canvas_point, beam.vertices[0].position, beam.vertices[1].position);
+                    const dist = Vector2D.point_to_seg_dist(canvas_point, beam.vertices[0].position, beam.vertices[1].position);
                     if (dist > this.settings.hover_dist.beam) return;
                     if (dist > nearest_dist) return;
 
@@ -729,7 +736,7 @@ export default class CanvasControl extends CanvasControlBase {
         // this.display_impossible_cube();
     }
 
-    handle_tool_use(e) {
+    handle_tool_use(e: MouseEvent) {
         super.handle_tool_use(e);
         switch (this.tool_status.tool) {
             case "select":
@@ -738,13 +745,13 @@ export default class CanvasControl extends CanvasControlBase {
 
                 this.selected_elements.selected = [this.selected_elements.hovered];
                 this.selected_elements.hovered = -1;
-                reload_element_settings(this, this.selected_elements.selected[0]);
+                reload_element_settings(this, this.selected_elements.selected[0]!);
                 break;
             case "add-vertex-click":
                 if (e.which !== 1) return;
                 if (this.preview_elements.vertices.length !== 1) return;
 
-                this.register_element(this.preview_elements.vertices[0]);
+                this.register_element(this.preview_elements.vertices[0]!);
                 this.preview_elements.vertices = [];
                 break;
             case "add-vertex-beam":
@@ -755,18 +762,18 @@ export default class CanvasControl extends CanvasControlBase {
 
                         this.selected_elements.selected.push(this.selected_elements.hovered);
                         this.selected_elements.hovered = -1;
-                        this.beams.get(this.selected_elements.selected[0]).show = false;
-                        this.beams.get(this.selected_elements.selected[0]).destroy();
+                        this.beams.get(this.selected_elements.selected[0]!)!.show = false;
+                        this.beams.get(this.selected_elements.selected[0]!)!.destroy();
 
                         this.tool_status.status = "add_vertex";
                         break;
                     case "add_vertex":
                         if (this.preview_elements.vertices.length !== 1) return;
 
-                        this.remove_element(this.beams.get(this.selected_elements.selected[0]));
-                        this.register_element(this.preview_elements.beams[0]);
-                        this.register_element(this.preview_elements.beams[1]);
-                        this.register_element(this.preview_elements.vertices[0]);
+                        this.remove_element(this.beams.get(this.selected_elements.selected[0]!)!);
+                        this.register_element(this.preview_elements.beams[0]!);
+                        this.register_element(this.preview_elements.beams[1]!);
+                        this.register_element(this.preview_elements.vertices[0]!);
                         this.preview_elements = { vertices: [], beams: [], axes: [] };
                         this.selected_elements.selected = [];
 
@@ -788,8 +795,8 @@ export default class CanvasControl extends CanvasControlBase {
                     case "add_vertex":
                         if (this.preview_elements.beams.length !== 1) return;
 
-                        this.register_element(this.preview_elements.beams[0]);
-                        this.register_element(this.preview_elements.vertices[0]);
+                        this.register_element(this.preview_elements.beams[0]!);
+                        this.register_element(this.preview_elements.vertices[0]!);
                         this.preview_elements = { vertices: [], beams: [], axes: [] };
                         this.selected_elements.selected = [];
 
@@ -811,7 +818,7 @@ export default class CanvasControl extends CanvasControlBase {
                     case "select_axis":
                         if (this.preview_elements.axes.length !== 1) return;
 
-                        this.preview_elements.axes[this.preview_elements.axes.length - 1].preview = false;
+                        this.preview_elements.axes[this.preview_elements.axes.length - 1]!.preview = false;
                         this.tool_status.status = "enter_length";
 
                         $("#tool-box").removeClass("invisible");
@@ -835,7 +842,7 @@ export default class CanvasControl extends CanvasControlBase {
                     case "select_vertex_2":
                         if (this.selected_elements.hovered === -1) return;
 
-                        this.register_element(this.preview_elements.beams[0]);
+                        this.register_element(this.preview_elements.beams[0]!);
                         this.preview_elements.beams = [];
                         this.selected_elements.hovered = -1;
                         this.selected_elements.selected = [];
@@ -858,7 +865,7 @@ export default class CanvasControl extends CanvasControlBase {
                     case "select_axis":
                         if (this.preview_elements.axes.length !== 1) return;
 
-                        this.preview_elements.axes[this.preview_elements.axes.length - 1].preview = false;
+                        this.preview_elements.axes[this.preview_elements.axes.length - 1]!.preview = false;
                         this.tool_status.status = "select_vertex_2";
                         break;
                     case "select_vertex_2":
@@ -872,9 +879,9 @@ export default class CanvasControl extends CanvasControlBase {
                     case "select_axis_2":
                         if (this.preview_elements.vertices.length !== 1) return;
 
-                        this.register_element(this.preview_elements.beams[0]);
-                        this.register_element(this.preview_elements.beams[1]);
-                        this.register_element(this.preview_elements.vertices[0]);
+                        this.register_element(this.preview_elements.beams[0]!);
+                        this.register_element(this.preview_elements.beams[1]!);
+                        this.register_element(this.preview_elements.vertices[0]!);
                         this.preview_elements = { vertices: [], beams: [], axes: [] };
                         this.selected_elements.selected = [];
 
@@ -896,17 +903,17 @@ export default class CanvasControl extends CanvasControlBase {
                     case "select_axis":
                         if (this.preview_elements.axes.length !== 1) return;
 
-                        this.preview_elements.axes[this.preview_elements.axes.length - 1].preview = false;
+                        this.preview_elements.axes[this.preview_elements.axes.length - 1]!.preview = false;
                         this.tool_status.status = "select_beam";
                         break;
                     case "select_beam":
                         if (this.selected_elements.hovered === -1) return;
 
-                        this.remove_element(this.beams.get(this.selected_elements.hovered));
-                        this.register_element(this.preview_elements.beams[0]);
-                        this.register_element(this.preview_elements.beams[1]);
-                        this.register_element(this.preview_elements.beams[2]);
-                        this.register_element(this.preview_elements.vertices[0]);
+                        this.remove_element(this.beams.get(this.selected_elements.hovered)!);
+                        this.register_element(this.preview_elements.beams[0]!);
+                        this.register_element(this.preview_elements.beams[1]!);
+                        this.register_element(this.preview_elements.beams[2]!);
+                        this.register_element(this.preview_elements.vertices[0]!);
                         this.preview_elements = { vertices: [], beams: [], axes: [] };
                         this.selected_elements.hovered = -1;
                         this.selected_elements.selected = [];
@@ -929,13 +936,13 @@ export default class CanvasControl extends CanvasControlBase {
                     case "select_beam_2":
                         if (this.selected_elements.hovered === -1) return;
 
-                        this.remove_element(this.beams.get(this.selected_elements.selected[0]));
-                        this.remove_element(this.beams.get(this.selected_elements.hovered));
-                        this.register_element(this.preview_elements.beams[0]);
-                        this.register_element(this.preview_elements.beams[1]);
-                        this.register_element(this.preview_elements.beams[2]);
-                        this.register_element(this.preview_elements.beams[3]);
-                        this.register_element(this.preview_elements.vertices[0]);
+                        this.remove_element(this.beams.get(this.selected_elements.selected[0]!)!);
+                        this.remove_element(this.beams.get(this.selected_elements.hovered)!);
+                        this.register_element(this.preview_elements.beams[0]!);
+                        this.register_element(this.preview_elements.beams[1]!);
+                        this.register_element(this.preview_elements.beams[2]!);
+                        this.register_element(this.preview_elements.beams[3]!);
+                        this.register_element(this.preview_elements.vertices[0]!);
                         this.preview_elements = { vertices: [], beams: [], axes: [] };
                         this.selected_elements.hovered = -1;
                         this.selected_elements.selected = [];
@@ -948,36 +955,36 @@ export default class CanvasControl extends CanvasControlBase {
                 if (e.which !== 1) return;
                 if (this.selected_elements.hovered === -1) return;
 
-                this.vertices.get(this.selected_elements.hovered).beams.forEach(beam => {
-                    this.remove_element(this.beams.get(beam.id));
+                this.vertices.get(this.selected_elements.hovered)!.beams.forEach(beam => {
+                    this.remove_element(this.beams.get(beam.id)!);
                 });
-                this.remove_element(this.vertices.get(this.selected_elements.hovered));
+                this.remove_element(this.vertices.get(this.selected_elements.hovered)!);
                 this.selected_elements.hovered = -1;
                 break;
             case "dissolve-vertex":
                 if (e.which !== 1) return;
                 if (this.selected_elements.hovered === -1) return;
 
-                this.vertices.get(this.selected_elements.hovered).beams.forEach((beam, dir) => {
+                this.vertices.get(this.selected_elements.hovered)!.beams.forEach((beam, dir) => {
                     if (!this.beams.has(beam.id)) return;
-                    this.remove_element(this.beams.get(beam.id));
-                    const same_axis_beam = this.vertices.get(this.selected_elements.hovered).beams.get(-dir);
+                    this.remove_element(this.beams.get(beam.id)!);
+                    const same_axis_beam = this.vertices.get(this.selected_elements.hovered)!.beams.get(-dir);
                     if (same_axis_beam) {
-                        this.remove_element(this.beams.get(same_axis_beam.id));
+                        this.remove_element(this.beams.get(same_axis_beam.id)!);
                         const hovered_vertex = this.vertices.get(this.selected_elements.hovered);
                         const vertex1 = beam.vertices[0] === hovered_vertex ? beam.vertices[1] : beam.vertices[0];
                         const vertex2 = same_axis_beam.vertices[0] === hovered_vertex ? same_axis_beam.vertices[1] : same_axis_beam.vertices[0];
                         this.register_element(this.create_beam([vertex1, vertex2], Math.abs(Number(dir))));
                     }
                 });
-                this.remove_element(this.vertices.get(this.selected_elements.hovered));
+                this.remove_element(this.vertices.get(this.selected_elements.hovered)!);
                 this.selected_elements.hovered = -1;
                 break;
             case "delete-beam":
                 if (e.which !== 1) return;
                 if (this.selected_elements.hovered === -1) return;
                 
-                this.remove_element(this.beams.get(this.selected_elements.hovered));
+                this.remove_element(this.beams.get(this.selected_elements.hovered)!);
                 this.selected_elements.hovered = -1;
                 break;
         }
@@ -986,7 +993,7 @@ export default class CanvasControl extends CanvasControlBase {
     }
 
     // Add element to this.vertices or this.beams
-    register_element(element) {
+    register_element(element: Vertex | Beam) {
         element.preview = false;
         element.id = this.next_id;
         this.render_order.push(element.id);
@@ -1015,7 +1022,7 @@ export default class CanvasControl extends CanvasControlBase {
         this.update_element_order();
     }
 
-    remove_element(element) {
+    remove_element(element: Vertex | Beam) {
         this.render_order.splice(this.render_order.indexOf(element.id), 1);
         if (element instanceof Vertex) {
             this.vertices.delete(element.id);
@@ -1060,7 +1067,7 @@ export default class CanvasControl extends CanvasControlBase {
         let centers_vertices = [];
         for (let i=0; i<8; i++) {
             for (let j=0; j<8; j++) {
-                centers_vertices.push(this.create_vertex(v.add(v.scale([0, 1], i * 500), v.scale([1, 0], j * 500))));
+                centers_vertices.push(this.create_vertex(Vector2D.add(new Vector2D(0, 1).scale(i * 500), new Vector2D(1, 0).scale(j * 500))));
             }
         }
         const toggle_beams = Array.from({ length: 2 ** 6 - 1 }, (_, i) => i + 1)
@@ -1070,13 +1077,13 @@ export default class CanvasControl extends CanvasControlBase {
                 const countB = b.split('').filter(n => n === '1').length;
                 return countA - countB || (a.localeCompare(b));
             }).map(x => x.split('').map((n, i) => n === '1' ? 6 - i : 0).filter(n => n !== 0));
-        let vertices = [];
-        let beams = [];
+        let vertices: Vertex[] = [];
+        let beams: Beam[] = [];
 
         for (let i=0; i<63; i++) {
-            toggle_beams[i].forEach(beam => {
-                const v = this.create_vertex(v.add(centers_vertices[i].position, v.scale(this.axes[(beam - 1) % 3], beam > 3 ? -10 : 10)));
-                const b = this.create_beam(beam < 4 ? [v, centers_vertices[i]] : [centers_vertices[i], v], (beam - 1) % 3 + 1);
+            toggle_beams[i]!.forEach(beam => {
+                const v = this.create_vertex(centers_vertices[i]!.position.add(this.axes[(beam - 1) % 3]!.scale(beam > 3 ? -10 : 10)));
+                const b = this.create_beam(beam < 4 ? [v, centers_vertices[i]!] : [centers_vertices[i]!, v], (beam - 1) % 3 + 1);
                 beams.push(b);
                 vertices.push(v);
             });
@@ -1095,15 +1102,15 @@ export default class CanvasControl extends CanvasControlBase {
     }
 
     display_penrose_triangle() {
-        let vertices = [];
-        let beams = [];
-        vertices.push(this.create_vertex([-300, 0]));
-        vertices.push(this.create_vertex(v.add(vertices[0].position, v.scale(this.axes[0], 5))));
-        vertices.push(this.create_vertex(v.add(vertices[0].position, v.scale(this.axes[1], -5))));
+        let vertices: Vertex[] = [];
+        let beams: Beam[] = [];
+        vertices.push(this.create_vertex(new Vector2D(-300, 0)));
+        vertices.push(this.create_vertex(vertices[0]!.position.add(this.axes[0].scale(5))));
+        vertices.push(this.create_vertex(vertices[0]!.position.add(this.axes[1].scale(-5))));
 
-        beams.push(this.create_beam([vertices[1], vertices[0]], 1));
-        beams.push(this.create_beam([vertices[0], vertices[2]], 2));
-        beams.push(this.create_beam([vertices[2], vertices[1]], 3));
+        beams.push(this.create_beam([vertices[1]!, vertices[0]!], 1));
+        beams.push(this.create_beam([vertices[0]!, vertices[2]!], 2));
+        beams.push(this.create_beam([vertices[2]!, vertices[1]!], 3));
 
         this.ctx.lineCap = "round";
         this.ctx.lineJoin = "round";
@@ -1117,30 +1124,30 @@ export default class CanvasControl extends CanvasControlBase {
     }
 
     display_impossible_cube() {
-        let vertices = [];
-        let beams = [];
+        let vertices: Vertex[] = [];
+        let beams: Beam[] = [];
 
-        vertices.push(this.create_vertex([0, 0]));
-        vertices.push(this.create_vertex(v.add(vertices[0].position, v.scale(this.axes[0], 10))));
-        vertices.push(this.create_vertex(v.add(vertices[0].position, v.scale(this.axes[1], 10))));
-        vertices.push(this.create_vertex(v.add(vertices[0].position, v.scale(this.axes[2], 10))));
-        vertices.push(this.create_vertex(v.add(vertices[1].position, v.scale(this.axes[1], 10))));
-        vertices.push(this.create_vertex(v.add(vertices[2].position, v.scale(this.axes[2], 10))));
-        vertices.push(this.create_vertex(v.add(vertices[3].position, v.scale(this.axes[0], 10))));
-        vertices.push(this.create_vertex(v.add(vertices[4].position, v.scale(this.axes[2], 10))));
+        vertices.push(this.create_vertex(new Vector2D(0, 0)));
+        vertices.push(this.create_vertex(vertices[0]!.position.add(this.axes[0].scale(10))));
+        vertices.push(this.create_vertex(vertices[0]!.position.add(this.axes[1]!.scale(10))));
+        vertices.push(this.create_vertex(vertices[0]!.position.add(this.axes[2]!.scale(10))));
+        vertices.push(this.create_vertex(vertices[1]!.position.add(this.axes[1]!.scale(10))));
+        vertices.push(this.create_vertex(vertices[2]!.position.add(this.axes[2]!.scale(10))));
+        vertices.push(this.create_vertex(vertices[3]!.position.add(this.axes[0]!.scale(10))));
+        vertices.push(this.create_vertex(vertices[4]!.position.add(this.axes[2]!.scale(10))));
 
-        beams.push(this.create_beam([vertices[4], vertices[1]], 2));
-        beams.push(this.create_beam([vertices[6], vertices[1]], 3));
-        beams.push(this.create_beam([vertices[5], vertices[2]], 3));
-        beams.push(this.create_beam([vertices[4], vertices[2]], 1));
-        beams.push(this.create_beam([vertices[6], vertices[3]], 1));
-        beams.push(this.create_beam([vertices[5], vertices[3]], 2));
-        beams.push(this.create_beam([vertices[7], vertices[4]], 3));
-        beams.push(this.create_beam([vertices[7], vertices[5]], 1));
-        beams.push(this.create_beam([vertices[7], vertices[6]], 2));
-        beams.push(this.create_beam([vertices[1], vertices[0]], 1));
-        beams.push(this.create_beam([vertices[2], vertices[0]], 2));
-        beams.push(this.create_beam([vertices[3], vertices[0]], 3));
+        beams.push(this.create_beam([vertices[4]!, vertices[1]!], 2));
+        beams.push(this.create_beam([vertices[6]!, vertices[1]!], 3));
+        beams.push(this.create_beam([vertices[5]!, vertices[2]!], 3));
+        beams.push(this.create_beam([vertices[4]!, vertices[2]!], 1));
+        beams.push(this.create_beam([vertices[6]!, vertices[3]!], 1));
+        beams.push(this.create_beam([vertices[5]!, vertices[3]!], 2));
+        beams.push(this.create_beam([vertices[7]!, vertices[4]!], 3));
+        beams.push(this.create_beam([vertices[7]!, vertices[5]!], 1));
+        beams.push(this.create_beam([vertices[7]!, vertices[6]!], 2));
+        beams.push(this.create_beam([vertices[1]!, vertices[0]!], 1));
+        beams.push(this.create_beam([vertices[2]!, vertices[0]!], 2));
+        beams.push(this.create_beam([vertices[3]!, vertices[0]!], 3));
 
         this.ctx.lineJoin = "round";
         this.ctx.lineCap = "round";
@@ -1153,11 +1160,11 @@ export default class CanvasControl extends CanvasControlBase {
         // vertices.forEach(vertex => vertex.draw_outline());
     }
 
-    display_sierpinski(level) {
+    display_sierpinski(level: number) {
         // Credit to NutronStar45 for the algorithm
-        let vertices = [this.create_vertex([0, 0])];
+        let vertices: Vertex[] = [this.create_vertex(new Vector2D(0, 0))];
         let vertexCount = 1;
-        let beams = [];
+        let beams: Beam[] = [];
 
         /**
          * Generates a subtriangle.
@@ -1166,20 +1173,20 @@ export default class CanvasControl extends CanvasControlBase {
          * @param {number | null} bottomRight Index of the vertex at the bottom right, or `null` if not yet generated.
          * @returns {[number, number]} Array containing the indices of the vertices at the bottom right and top.
          */
-        let subtriangle = (sublevel, bottomLeft, bottomRight) => {
+        let subtriangle = (sublevel: number, bottomLeft: number, bottomRight: number | null): [number, number] => {
             if (sublevel === 1) {
                 // Generate vertices
                 if (bottomRight === null) {
                     bottomRight = vertexCount++;
-                    vertices.push(this.create_vertex(v.add(vertices[bottomLeft].position, v.scale(this.axes[0], 10))));
+                    vertices.push(this.create_vertex(vertices[bottomLeft]!.position.add(this.axes[0].scale(10))));
                 }
                 let top = vertexCount++;
-                vertices.push(this.create_vertex(v.add(vertices[bottomLeft].position, v.scale(this.axes[1], -10))));
+                vertices.push(this.create_vertex(vertices[bottomLeft]!.position.add(this.axes[1].scale(-10))));
 
                 // Generate beams
-                beams.push(this.create_beam([vertices[bottomLeft], vertices[bottomRight]], 1));
-                beams.push(this.create_beam([vertices[bottomLeft], vertices[top]], 2));
-                beams.push(this.create_beam([vertices[bottomRight], vertices[top]], 3));
+                beams.push(this.create_beam([vertices[bottomLeft]!, vertices[bottomRight]!], 1));
+                beams.push(this.create_beam([vertices[bottomLeft]!, vertices[top]!], 2));
+                beams.push(this.create_beam([vertices[bottomRight]!, vertices[top]!], 3));
 
                 return [bottomRight, top];
             } else {
@@ -1195,7 +1202,7 @@ export default class CanvasControl extends CanvasControlBase {
 
                 return [bottomRight, top];
             }
-        }
+        };
 
         subtriangle(level, 0, null);
 
@@ -1212,20 +1219,21 @@ export default class CanvasControl extends CanvasControlBase {
 
 
     display_init_vertex(selected_axis=-1) {
-        const vertex = this.create_vertex([0, 0]);
+        const vertex = this.create_vertex(new Vector2D(0, 0));
 
-        const vec_to_center = v.scale(v.add(v.add(this.axes[0], this.axes[1]), this.axes[2]), 0.5);
-        const length = this.axes.reduce((max, axis) => Math.max(max, v.len(v.sub(axis, vec_to_center))), 0);
-        let tips = [];
+        const vec_to_center = this.axes[0].add(this.axes[1]).add(this.axes[2]).scale(0.5);
+        const length = this.axes.reduce((max, axis) => Math.max(max, axis.sub(vec_to_center).len()), 0);
+        let tips: Vector2D[] = [];
         this.axes.forEach((axis, index) => {
-            const unit_axis = v.unit(axis);
-            let position = v.sub(vertex.position, vec_to_center);
-            position = v.add(position, v.scale(unit_axis, length * 1.5));
-            position = v.add(position, v.scale(unit_axis, v.len(axis)));
+            const unit_axis = axis.unit();
+            let position = vertex.position.sub(vec_to_center);
+            position = position.add(unit_axis.scale(length * 1.5));
+            position = position.add(unit_axis.scale(axis.len()));
             tips.push(position);
         });
 
-        const bounding_box = v.get_bounding_box(tips);
+        const bounding_box = Vector2D.get_bounding_box(tips);
+        if (bounding_box === null) return;
         this.set_bounding_box(bounding_box, 0.1);
 
         const settings = this.settings;
@@ -1241,39 +1249,45 @@ export default class CanvasControl extends CanvasControlBase {
             ctx.strokeStyle = settings.axis_style;
             if (selected_axis === index + 1) ctx.strokeStyle = settings.selected_style;
 
-            const unit_axis = v.unit(axis);
-            let position = v.sub(vertex.position, vec_to_center);
-            position = v.add(position, v.scale(unit_axis, length * 1.5));
+            const unit_axis = axis.unit();
+            let position = vertex.position.sub(vec_to_center);
+            position = position.add(unit_axis.scale(length * 1.5));
             ctx.beginPath();
-            ctx.moveTo(...position);
-            position = v.add(position, v.scale(unit_axis, v.len(axis)));
-            ctx.lineTo(...position);
-            ctx.lineTo(...v.add(position, v.rotate(v.scale(unit_axis, length / 3), 150)));
-            ctx.lineTo(...position);
-            ctx.lineTo(...v.add(position, v.rotate(v.scale(unit_axis, length / 3), -150)));
+            ctx.moveTo(...position.to_array());
+            position = position.add(unit_axis.scale(axis.len()));
+            ctx.lineTo(...position.to_array());
+            ctx.lineTo(...position.add(unit_axis.scale(length / 3).rotate(150)).to_array());
+            ctx.lineTo(...position.to_array());
+            ctx.lineTo(...position.add(unit_axis.scale(length / 3).rotate(-150)).to_array());
             ctx.stroke();
         });
     }
 
     display_init_penrose() {
-        const positions = [];
-        positions.push([0, 0]);
-        positions.push(v.add(positions[0], this.axes[0]));
-        positions.push(v.line_intersection(positions[0], this.axes[1], positions[1], this.axes[2]));
+        const positions: Vector2D[] = [];
+        positions.push(new Vector2D(0, 0));
+        positions.push(positions[0]!.add(this.axes[0]));
+        const position3 = Vector2D.line_intersection(positions[0]!, this.axes[1], positions[1]!, this.axes[2]);
+        if (position3 === "infinite" || position3 === "none") return;
 
-        const lines = [v.len(v.sub(positions[1], positions[0])), v.len(v.sub(positions[2], positions[0])), v.len(v.sub(positions[2], positions[1]))];
+        positions.push(position3);
+        const lines = [positions[1]!.sub(positions[0]!).len(), positions[2]!.sub(positions[0]!).len(), positions[2]!.sub(positions[1]!).len()];
         const i = lines.indexOf(Math.min(...lines));
 
-        const vertex1 = this.create_vertex([0, 0]);
-        const longest_axis = this.axes.reduce((max, axis) => v.len(axis) > v.len(max) ? axis : max, [0, 0]);
-        const vertex2 = this.create_vertex(v.add(vertex1.position, v.scale(this.axes[i], v.len(longest_axis) / v.len(this.axes[i]) * 5)));
-        const intersection = v.line_intersection(vertex1.position, this.axes[(i + 1) % 3], vertex2.position, this.axes[(i + 2) % 3]);
+        const vertex1 = this.create_vertex(new Vector2D(0, 0));
+        const longest_axis = this.axes.reduce((max, axis) => axis.len() > max.len() ? axis : max, new Vector2D(0, 0));
+        const vertex2 = this.create_vertex(vertex1.position.add(this.axes[i]!.unit().scale(longest_axis.len() * 5)));
+        const intersection = Vector2D.line_intersection(vertex1.position, this.axes[(i + 1) % 3]!, vertex2.position, this.axes[(i + 2) % 3]!);
+        if (intersection === "infinite" || intersection === "none") return;
+
         const vertex3 = this.create_vertex(intersection);
         const beam1 = this.create_beam([vertex1, vertex2], i + 1);
         const beam2 = this.create_beam([vertex1, vertex3], (i + 1) % 3 + 1);
         const beam3 = this.create_beam([vertex2, vertex3], (i + 2) % 3 + 1);
 
-        const bounding_box = v.get_bounding_box([vertex1.position, vertex2.position, vertex3.position]);
+        const bounding_box = Vector2D.get_bounding_box([vertex1.position, vertex2.position, vertex3.position]);
+        if (bounding_box === null) return;
+
         this.set_bounding_box(bounding_box, 0.4);
 
         const ctx = this.ctx;
@@ -1316,30 +1330,39 @@ export default class CanvasControl extends CanvasControlBase {
 
     generate_axis_map(unit=false) {
         return new Map([
-            [1, unit ? v.unit(this.axes[0]) : this.axes[0]],
-            [2, unit ? v.unit(this.axes[1]) : this.axes[1]],
-            [3, unit ? v.unit(this.axes[2]) : this.axes[2]],
-            [-1, unit ? v.scale(v.unit(this.axes[0]), -1) : v.scale(this.axes[0], -1)],
-            [-2, unit ? v.scale(v.unit(this.axes[1]), -1) : v.scale(this.axes[1], -1)],
-            [-3, unit ? v.scale(v.unit(this.axes[2]), -1) : v.scale(this.axes[2], -1)],
+            [1, unit ? this.axes[0]!.unit() : this.axes[0]!],
+            [2, unit ? this.axes[1]!.unit() : this.axes[1]!],
+            [3, unit ? this.axes[2]!.unit() : this.axes[2]!],
+            [-1, unit ? this.axes[0]!.unit().scale(-1) : this.axes[0]!.scale(-1)],
+            [-2, unit ? this.axes[1]!.unit().scale(-1) : this.axes[1]!.scale(-1)],
+            [-3, unit ? this.axes[2]!.unit().scale(-1) : this.axes[2]!.scale(-1)],
         ]);
     }
 
-    create_vertex(position, { id=-1, preview=false, show=true, name="" } = {}) {
+    create_vertex(position: Vector2D, { id=-1, preview=false, show=true, name="" } = {}) {
         return new Vertex(this, position, { id, preview, show, name });
     }
 
-    create_beam(vertices, direction, { id=-1, preview=false, show=true, name="" } = {}) {
+    create_beam(vertices: [Vertex, Vertex], direction: number, { id=-1, preview=false, show=true, name="" } = {}) {
         return new Beam(this, vertices, direction, { id, preview, show, name });
     }
 
-    create_axis(vertex, direction, { preview=false, show=true } = {}) {
+    create_axis(vertex: Vertex, direction: number, { preview=false, show=true } = {}) {
         return new Axis(this, vertex, direction, { preview, show });
     }
 }
 
-class Vertex {
-    constructor(canvas_control, position, { id=-1, preview=false, show=true, name="" } = {}) {
+export class Vertex {
+    c: CanvasControl;
+    position: Vector2D;
+    id: number;
+    beams: Map<number, Beam>;
+    edges: Set<string>;
+    preview: boolean
+    show: boolean;
+    name: string;
+
+    constructor(canvas_control: CanvasControl, position: Vector2D, { id=-1, preview=false, show=true, name="" } = {}) {
         this.c = canvas_control;
         this.position = position;
         this.id = id;
@@ -1358,7 +1381,6 @@ class Vertex {
 
         const add_edges_1 = () => {
             this.beams.forEach((_, main_beam) => {
-                main_beam = Number(main_beam);
                 const main_axis = Math.abs(main_beam);
                 const other_axes = [1, 2, 3].filter(axis => axis !== Math.abs(main_beam));
                 if (main_beam > 0) {
@@ -1383,12 +1405,10 @@ class Vertex {
 
         const remove_edges = () => {
             this.beams.forEach((_, main_beam) => {
-                main_beam = Number(main_beam);
                 const main_axis = Math.abs(main_beam);
                 const other_axes = [1, 2, 3].filter(axis => axis !== main_axis);
                 if (main_beam > 0) {
                     this.beams.forEach((_, secondary_beam) => {
-                        secondary_beam = Number(secondary_beam);
                         if (secondary_beam !== main_beam) {
                             const secondary_axis = Math.abs(secondary_beam);
                             const other_axis = [1, 2, 3].filter(axis => axis !== main_axis && axis !== secondary_axis)[0];
@@ -1406,7 +1426,6 @@ class Vertex {
                     });
                 } else {
                     this.beams.forEach((_, secondary_beam) => {
-                        secondary_beam = Number(secondary_beam);
                         if (secondary_beam !== main_beam) {
                             const secondary_axis = Math.abs(secondary_beam);
                             const other_axis = [1, 2, 3].filter(axis => axis !== main_axis && axis !== secondary_axis)[0];
@@ -1432,12 +1451,9 @@ class Vertex {
 
         const add_edges_2 = () => {
             this.beams.forEach((_, main_beam) => {
-                main_beam = Number(main_beam);
                 const main_axis = Math.abs(main_beam);
-                const other_axes = [1, 2, 3].filter(axis => axis !== Math.abs(main_beam));
                 if (main_beam > 0) {
                     this.beams.forEach((_, secondary_beam) => {
-                        secondary_beam = Number(secondary_beam);
                         if (secondary_beam > 0 && secondary_beam !== main_beam) {
                             const secondary_axis = Math.abs(secondary_beam);
                             const other_axis = [1, 2, 3].filter(axis => axis !== main_axis && axis !== secondary_axis)[0];
@@ -1458,11 +1474,11 @@ class Vertex {
             const edge = edgeKey.split(",").map(Number);
             let position = this.position;
             for (let i=0; i<edge.length-1; i++) {
-                    position = v.sub(position, c.axes[edge[i] - 1]);
+                position = position.sub(c.axes[edge[i]! - 1]!);
             }
-            ctx.moveTo(...position);
-                const line_end = v.sub(position, c.axes[edge[edge.length - 1] - 1]);
-            ctx.lineTo(...line_end);
+            ctx.moveTo(...position.to_array());
+            const line_end = position.sub(c.axes[edge[edge.length - 1]! - 1]!);
+            ctx.lineTo(...line_end.to_array());
         });
         ctx.closePath();
         ctx.stroke();
@@ -1477,26 +1493,25 @@ class Vertex {
         if (this.preview) ctx.globalAlpha = settings.preview_alpha;
         for (let i=0; i<3; i++) {
             if (this.beams.has(i + 1)) continue;
-            const main_axis = c.axes[i];
             const other_axes = c.axes.filter((_, j) => j !== i);
-            ctx.fillStyle = settings.fill_styles.vertex[i];
+            ctx.fillStyle = settings.fill_styles.vertex[i]!;
             ctx.beginPath();
             let position = this.position;
-            ctx.moveTo(...position);
-            position = v.sub(position, other_axes[0]);
-            ctx.lineTo(...position);
-            position = v.sub(position, other_axes[1]);
-            ctx.lineTo(...position);
-            position = v.add(position, other_axes[0]);
-            ctx.lineTo(...position);
-            position = v.add(position, other_axes[1]);
-            ctx.lineTo(...position);
+            ctx.moveTo(...position.to_array());
+            position = position.sub(other_axes[0]!);
+            ctx.lineTo(...position.to_array());
+            position = position.sub(other_axes[1]!);
+            ctx.lineTo(...position.to_array());
+            position = position.add(other_axes[0]!);
+            ctx.lineTo(...position.to_array());
+            position = position.add(other_axes[1]!);
+            ctx.lineTo(...position.to_array());
             ctx.closePath();
             ctx.fill();
 
             // Draw outline to prevent cracks
             ctx.save();
-            ctx.strokeStyle = settings.fill_styles.vertex[i];
+            ctx.strokeStyle = settings.fill_styles.vertex[i]!;
             ctx.lineWidth = settings.seal_cracks_line_width / c.size;
             ctx.stroke();
             ctx.restore();
@@ -1512,19 +1527,19 @@ class Vertex {
 
         ctx.fillStyle = settings.hovered_style;
         ctx.beginPath();
-        let position = v.sub(this.position, c.axes[0]);
-        ctx.moveTo(...position);
-        position = v.sub(position, c.axes[1]);
-        ctx.lineTo(...position);
-        position = v.add(position, c.axes[0]);
-        ctx.lineTo(...position);
-        position = v.sub(position, c.axes[2]);
-        ctx.lineTo(...position);
-        position = v.add(position, c.axes[1]);
-        ctx.lineTo(...position);
-        position = v.sub(position, c.axes[0]);
-        ctx.lineTo(...position);
-        position = v.add(position, c.axes[2]);
+        let position = this.position.sub(c.axes[0]!);
+        ctx.moveTo(...position.to_array());
+        position = position.sub(c.axes[1]!);
+        ctx.lineTo(...position.to_array());
+        position = position.add(c.axes[0]!);
+        ctx.lineTo(...position.to_array());
+        position = position.sub(c.axes[2]!);
+        ctx.lineTo(...position.to_array());
+        position = position.add(c.axes[1]!);
+        ctx.lineTo(...position.to_array());
+        position = position.sub(c.axes[0]!);
+        ctx.lineTo(...position.to_array());
+        position = position.add(c.axes[2]!);
         ctx.closePath();
         ctx.fill();
     }
@@ -1537,26 +1552,34 @@ class Vertex {
 
         ctx.fillStyle = settings.selected_style;
         ctx.beginPath();
-        let position = v.sub(this.position, c.axes[0]);
-        ctx.moveTo(...position);
-        position = v.sub(position, c.axes[1]);
-        ctx.lineTo(...position);
-        position = v.add(position, c.axes[0]);
-        ctx.lineTo(...position);
-        position = v.sub(position, c.axes[2]);
-        ctx.lineTo(...position);
-        position = v.add(position, c.axes[1]);
-        ctx.lineTo(...position);
-        position = v.sub(position, c.axes[0]);
-        ctx.lineTo(...position);
-        position = v.add(position, c.axes[2]);
+        let position = this.position.sub(c.axes[0]!);
+        ctx.moveTo(...position.to_array());
+        position = position.sub(c.axes[1]!);
+        ctx.lineTo(...position.to_array());
+        position = position.add(c.axes[0]!);
+        ctx.lineTo(...position.to_array());
+        position = position.sub(c.axes[2]!);
+        ctx.lineTo(...position.to_array());
+        position = position.add(c.axes[1]!);
+        ctx.lineTo(...position.to_array());
+        position = position.sub(c.axes[0]!);
+        ctx.lineTo(...position.to_array());
+        position = position.add(c.axes[2]!);
         ctx.closePath();
         ctx.fill();
     }
 }
 
-class Beam {
-    constructor(canvas_control, vertices, direction, { id=-1, preview=false, show=true, name="" } = {}) {
+export class Beam {
+    c: CanvasControl;
+    vertices: [Vertex, Vertex];
+    direction: number;
+    id: number;
+    preview: boolean;
+    show: boolean;
+    name: string;
+
+    constructor(canvas_control: CanvasControl, vertices: [Vertex, Vertex], direction: number, { id=-1, preview=false, show=true, name="" } = {}) {
         this.c = canvas_control;
         this.vertices = vertices;
         this.direction = direction;
@@ -1564,7 +1587,10 @@ class Beam {
         this.preview = preview;
         this.show = show;
         this.name = name;
-        if (v.dot(v.sub(this.vertices[0].position, this.vertices[1].position), this.c.generate_axis_map().get(this.direction)) < 0) this.vertices.reverse();
+
+        // Ensure that the vertices are in the correct order based on the direction of the beam
+        // If the dot product of the vector from vertex 1 to vertex 0 and the axis of the beam is negative, reverse the order of the vertices
+        if (Vector2D.dot(Vector2D.sub(this.vertices[0].position, this.vertices[1].position), this.c.generate_axis_map().get(this.direction)!) < 0) this.vertices.reverse();
         this.assign_vertices();
     }
 
@@ -1585,26 +1611,25 @@ class Beam {
         const ctx = c.ctx;
 
         const axis_map = c.generate_axis_map();
-        const main_axis = axis_map.get(this.direction);
-        const other_axes = [1, 2, 3].filter(axis => axis !== this.direction).map(axis => axis_map.get(axis));
-        let starts = [];
+        const main_axis = axis_map.get(this.direction)!;
+        const other_axes = [1, 2, 3].filter(axis => axis !== this.direction).map(axis => axis_map.get(axis)!);
+        let starts: Vector2D[] = [];
         starts[0] = this.vertices[0].position;
-        starts[0] = v.sub(starts[0], main_axis);
-        starts[1] = v.sub(starts[0], main_axis);
-        starts[2] = v.sub(starts[1], other_axes[1]);
-        starts[1] = v.sub(starts[1], other_axes[0]);
+        starts[0] = starts[0].sub(main_axis);
+        starts[1] = starts[0].sub(main_axis);
+        starts[2] = starts[1].sub(other_axes[1]!);
+        starts[1] = starts[1].sub(other_axes[0]!);
 
-
-        let ends = [];
+        let ends: Vector2D[] = [];
         ends[0] = this.vertices[1].position;
-        ends[1] = v.sub(ends[0], other_axes[0]);
-        ends[2] = v.sub(ends[0], other_axes[1]);
+        ends[1] = ends[0].sub(other_axes[0]!);
+        ends[2] = ends[0].sub(other_axes[1]!);
 
         ctx.strokeStyle = settings.outline_style;
         for (let i=0; i<3; i++) {
             ctx.beginPath();
-            ctx.moveTo(...starts[i]);
-            ctx.lineTo(...ends[i]);
+            ctx.moveTo(...starts[i]!.to_array());
+            ctx.lineTo(...ends[i]!.to_array());
             ctx.closePath();
             ctx.stroke();
         }
@@ -1618,70 +1643,78 @@ class Beam {
 
         if (this.preview) ctx.globalAlpha = settings.preview_alpha;
         const axis_map = c.generate_axis_map();
-        const main_axis = axis_map.get(this.direction);
+        const main_axis = axis_map.get(this.direction)!;
         const other_axes_index = [1, 2, 3].filter(axis => axis !== this.direction);
-        const other_axes = other_axes_index.map(i => axis_map.get(i));
+        const other_axes = other_axes_index.map(i => axis_map.get(i)!);
         for (let i=0; i<2; i++) {
             // Draw the part of the other beams of the vertices[1] that is covered by the beam
             // Continue if the other beam does not exist
-            if (!this.vertices[1].beams.has(-other_axes_index[i])) continue;
+            if (!this.vertices[1].beams.has(-other_axes_index[i]!)) continue;
             // Continue if the other beam is not shown
-            if(!this.vertices[1].beams.get(-other_axes_index[i]).show) continue;
+            if(!this.vertices[1].beams.get(-other_axes_index[i]!)!.show) continue;
             // Continue if the other beam is shorter than the axis of the beam
-            if (v.len(v.sub(this.vertices[1].position, this.vertices[1].beams.get(-other_axes_index[i]).vertices[1].position)) < v.len(axis_map.get(other_axes_index[i]))) continue;
-            const p1 = v.sub(this.vertices[1].position, other_axes[i]);
-            const p2 = v.sub(this.vertices[1].beams.get(-other_axes_index[i]).vertices[1].position, other_axes[1 - i]);
-            const overlapping_point = v.line_intersection(p1, main_axis, p2, other_axes[i]);
-            ctx.fillStyle = settings.fill_styles.beam[this.direction - 1];
+            if (this.vertices[1].position.sub(this.vertices[1].beams.get(-other_axes_index[i]!)!.vertices[1].position).len() < axis_map.get(other_axes_index[i]!)!.len()) continue;
+            const p1 = this.vertices[1].position.sub(other_axes[i]!);
+            const p2 = this.vertices[1].beams.get(-other_axes_index[i]!)!.vertices[1].position.sub(other_axes[1 - i]!);
+            const overlapping_point = Vector2D.line_intersection(p1, main_axis, p2, other_axes[i]!);
+            if (overlapping_point === "infinite" || overlapping_point === "none") continue;
+
+            ctx.fillStyle = settings.fill_styles.beam[this.direction - 1]!;
             ctx.save();
-            ctx.globalAlpha = this.vertices[1].beams.get(-other_axes_index[i]).preview ? settings.preview_alpha : 1;
+            ctx.globalAlpha = this.vertices[1].beams.get(-other_axes_index[i]!)!.preview ? settings.preview_alpha : 1;
             ctx.beginPath();
-            ctx.moveTo(...p1);
-            ctx.lineTo(...v.sub(p1, other_axes[1 - i]));
-            if (v.dot(v.sub(overlapping_point, p2), other_axes[i]) > 0) {
-                ctx.lineTo(...overlapping_point);
+            ctx.moveTo(...p1.to_array());
+            ctx.lineTo(...p1.sub(other_axes[1 - i]!).to_array());
+            if (Vector2D.dot(overlapping_point.sub(p2), other_axes[i]!) > 0) {
+                ctx.lineTo(...overlapping_point.to_array());
             } else {
-                const alt_overlapping_point = v.line_intersection(p1, main_axis, p2, other_axes[1 - i]);
-                ctx.lineTo(...p2)
-                ctx.lineTo(...alt_overlapping_point);
+                const alt_overlapping_point = Vector2D.line_intersection(p1, main_axis, p2, other_axes[1 - i]!);
+                if (alt_overlapping_point === "infinite" || alt_overlapping_point === "none") continue;
+
+                ctx.lineTo(...p2.to_array());
+                ctx.lineTo(...alt_overlapping_point.to_array());
             }
-            ctx.lineTo(...p1);
+            ctx.lineTo(...p1.to_array());
             ctx.closePath();
             ctx.fill();
             ctx.restore();
         }
         for (let i=0; i<2; i++) {
             // Draw the part of the beam that is not covered by the other beam
-            if (v.len(v.sub(this.vertices[0].position, this.vertices[1].position)) < v.len(axis_map.get(this.direction))) continue;
-            ctx.fillStyle = settings.fill_styles.beam[other_axes_index[i] - 1];
+            if (this.vertices[0].position.sub(this.vertices[1].position).len() < axis_map.get(this.direction)!.len()) continue;
+            ctx.fillStyle = settings.fill_styles.beam[other_axes_index[i]! - 1]!;
             ctx.beginPath();
             let position = this.vertices[1].position;
-            ctx.moveTo(...position);
-            if (this.vertices[0].beams.has(other_axes_index[i])) {
+            ctx.moveTo(...position.to_array());
+            if (this.vertices[0].beams.has(other_axes_index[i]!)) {
                 // If the beam is covered by the other beam of the vertices[0]
-                const p1 = v.sub(this.vertices[0].position, main_axis);
-                const p2 = v.sub(this.vertices[1].position, other_axes[1 - i]);
-                const overlapping_point = v.line_intersection(p1, other_axes[i], p2, main_axis);
-                if (v.dot(v.sub(overlapping_point, p2), main_axis) > 0) {
-                    ctx.lineTo(...v.sub(position, other_axes[1 - i]));
-                    ctx.lineTo(...overlapping_point);
+                const p1 = this.vertices[0].position.sub(main_axis);
+                const p2 = this.vertices[1].position.sub(other_axes[1 - i]!);
+                const overlapping_point = Vector2D.line_intersection(p1, other_axes[i]!, p2, main_axis);
+                if (overlapping_point === "infinite" || overlapping_point === "none") continue;
+
+                if (Vector2D.dot(overlapping_point.sub(p2), main_axis) > 0) {
+                    ctx.lineTo(...position.sub(other_axes[1 - i]!).to_array());
+                    ctx.lineTo(...overlapping_point.to_array());
                 } else {
                     // If the overlapping point is inside the vertices[1]
-                    const alt_overlapping_point = v.line_intersection(p1, other_axes[i], p2, other_axes[1 - i]);
-                    ctx.lineTo(...alt_overlapping_point);
+                    const alt_overlapping_point = Vector2D.line_intersection(p1, other_axes[i]!, p2, other_axes[1 - i]!);
+                    if (alt_overlapping_point === "infinite" || alt_overlapping_point === "none") continue;
+                    
+                    ctx.lineTo(...alt_overlapping_point.to_array());
                 }
             } else {
-                ctx.lineTo(...v.sub(position, other_axes[1 - i]));
-                ctx.lineTo(...v.sub(v.sub(this.vertices[0].position, main_axis), other_axes[1 - i]));
+                ctx.lineTo(...position.sub(other_axes[1 - i]!).to_array());
+                ctx.lineTo(...this.vertices[0].position.sub(main_axis).sub(other_axes[1 - i]!).to_array());
             }
-            ctx.lineTo(...v.sub(this.vertices[0].position, main_axis));
-            ctx.lineTo(...this.vertices[1].position);
+            ctx.lineTo(...this.vertices[0].position.sub(main_axis).to_array());
+            ctx.lineTo(...this.vertices[1].position.to_array());
             ctx.closePath();
             ctx.fill();
 
             // Draw outline to prevent cracks
             ctx.save();
-            ctx.strokeStyle = settings.fill_styles.beam[other_axes_index[i] - 1];
+            ctx.strokeStyle = settings.fill_styles.beam[other_axes_index[i]! - 1]!;
             ctx.lineWidth = settings.seal_cracks_line_width / c.size;
             ctx.stroke();
             ctx.restore();
@@ -1696,18 +1729,18 @@ class Beam {
         const ctx = c.ctx;
 
         ctx.fillStyle = settings.hovered_style;
-        const main_axis = c.axes[this.direction - 1];
+        const main_axis = c.axes[this.direction - 1]!;
         const other_axes = c.axes.filter((_, i) => i !== this.direction - 1);
         ctx.beginPath();
-        let position = v.sub(v.sub(this.vertices[0].position, main_axis), other_axes[1]);
-        ctx.moveTo(...position);
-        position = v.sub(position, other_axes[0]);
-        ctx.lineTo(...position);
-        position = v.add(position, other_axes[1]);
-        ctx.lineTo(...position);
-        ctx.lineTo(...v.sub(this.vertices[1].position, other_axes[0]));
-        ctx.lineTo(...this.vertices[1].position);
-        ctx.lineTo(...v.sub(this.vertices[1].position, other_axes[1]));
+        let position = this.vertices[0].position.sub(main_axis).sub(other_axes[1]!);
+        ctx.moveTo(...position.to_array());
+        position = position.sub(other_axes[0]!);
+        ctx.lineTo(...position.to_array());
+        position = position.add(other_axes[1]!);
+        ctx.lineTo(...position.to_array());
+        ctx.lineTo(...this.vertices[1].position.sub(other_axes[0]!).to_array());
+        ctx.lineTo(...this.vertices[1].position.to_array());
+        ctx.lineTo(...this.vertices[1].position.sub(other_axes[1]!).to_array());
         ctx.closePath();
         ctx.fill();
     }
@@ -1719,25 +1752,31 @@ class Beam {
         const ctx = c.ctx;
 
         ctx.fillStyle = settings.selected_style;
-        const main_axis = c.axes[this.direction - 1];
+        const main_axis = c.axes[this.direction - 1]!;
         const other_axes = c.axes.filter((_, i) => i !== this.direction - 1);
         ctx.beginPath();
-        let position = v.sub(v.sub(this.vertices[0].position, main_axis), other_axes[1]);
-        ctx.moveTo(...position);
-        position = v.sub(position, other_axes[0]);
-        ctx.lineTo(...position);
-        position = v.add(position, other_axes[1]);
-        ctx.lineTo(...position);
-        ctx.lineTo(...v.sub(this.vertices[1].position, other_axes[0]));
-        ctx.lineTo(...this.vertices[1].position);
-        ctx.lineTo(...v.sub(this.vertices[1].position, other_axes[1]));
+        let position = this.vertices[0].position.sub(main_axis).sub(other_axes[1]!);
+        ctx.moveTo(...position.to_array());
+        position = position.sub(other_axes[0]!);
+        ctx.lineTo(...position.to_array());
+        position = position.add(other_axes[1]!);
+        ctx.lineTo(...position.to_array());
+        ctx.lineTo(...this.vertices[1].position.sub(other_axes[0]!).to_array());
+        ctx.lineTo(...this.vertices[1].position.to_array());
+        ctx.lineTo(...this.vertices[1].position.sub(other_axes[1]!).to_array());
         ctx.closePath();
         ctx.fill();
     }
 }
 
-class Axis {
-    constructor(canvas_control, vertex, direction, { preview=false, show=true } = {}) {
+export class Axis {
+    c: CanvasControl;
+    vertex: Vertex;
+    direction: number;
+    preview: boolean;
+    show: boolean;
+
+    constructor(canvas_control: CanvasControl, vertex: Vertex, direction: number, { preview=false, show=true } = {}) {
         this.c = canvas_control;
         this.vertex = vertex;
         this.direction = direction;
@@ -1751,21 +1790,21 @@ class Axis {
         const settings = c.settings;
         const ctx = c.ctx;
 
-        const vec_to_center = v.scale(v.add(v.add(c.axes[0], c.axes[1]), c.axes[2]), 0.5);
-        const length = c.axes.reduce((max, axis) => Math.max(max, v.len(v.sub(axis, vec_to_center))), 0);
-        let position = v.sub(this.vertex.position, vec_to_center);
-        const unit_axis = c.generate_axis_map(true).get(this.direction);
+        const vec_to_center = c.axes[0].add(c.axes[1]).add(c.axes[2]).scale(0.5);
+        const length = c.axes.reduce((max, axis) => Math.max(max, axis.sub(vec_to_center).len()), 0);
+        let position = this.vertex.position.sub(vec_to_center);
+        const unit_axis = c.generate_axis_map(true).get(this.direction)!;
 
-        position = v.add(position, v.scale(unit_axis, length * 2));
+        position = position.add(unit_axis.scale(length * 2));
 
         ctx.strokeStyle = settings.axis_style;
         ctx.beginPath();
-        ctx.moveTo(...position);
-        position = v.add(position, v.scale(unit_axis, length));
-        ctx.lineTo(...position);
-        ctx.lineTo(...v.add(position, v.rotate(v.scale(unit_axis, length / 3), 150)));
-        ctx.lineTo(...position);
-        ctx.lineTo(...v.add(position, v.rotate(v.scale(unit_axis, length / 3), -150)));
+        ctx.moveTo(...position.to_array());
+        position = position.add(unit_axis.scale(length));
+        ctx.lineTo(...position.to_array());
+        ctx.lineTo(...position.add(unit_axis.scale(length / 3).rotate(150)).to_array());
+        ctx.lineTo(...position.to_array());
+        ctx.lineTo(...position.add(unit_axis.scale(length / 3).rotate(-150)).to_array());
         ctx.save();
         if (this.preview) ctx.globalAlpha = settings.preview_alpha;
         ctx.lineWidth = settings.axis_width / c.size;

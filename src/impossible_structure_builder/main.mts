@@ -1,10 +1,8 @@
 ﻿import $ from "jquery";
-import CanvasControl from "canvas_control";
-import * as v from "vectors";
-import * as utils from "utils";
-import * as storage from "storage";
-
-const TAU = Math.PI * 2;
+import CanvasControl, { Vertex, Beam } from "./canvas_control.mjs";
+import { Vector2D } from "../vectors.mjs";
+import * as utils from "./utils.mjs";
+import * as storage from "./storage.mjs";
 
 window.addEventListener("beforeunload", e => {
     e.preventDefault();
@@ -14,23 +12,24 @@ window.addEventListener("beforeunload", e => {
 
 document.addEventListener("mousedown", e => {
     if ($("dialog[open]").length) return;
-    if ($(e.target).closest("#toolbar").length) return;
+    if ($(e.target!).closest("#toolbar").length) return;
 
     $(".tool-submenu").addClass("invisible");
 });
 
-$("#init-box")[0].showModal();
+($("#init-box")[0] as HTMLDialogElement).showModal();
 const init = {
-    "init-vertex": new CanvasControl($("#init-box-axes-canvas-vertex")[0], { name: "init_vertex", moveable: false, animate: false }),
-    "init-penrose": new CanvasControl($("#init-box-axes-canvas-penrose")[0], { name: "init_penrose", moveable: false, animate: false }),
-    "axes": [],
+    "init-vertex": new CanvasControl($("#init-box-axes-canvas-vertex")[0] as HTMLCanvasElement, { name: "init_vertex", moveable: false, animate: false }),
+    "init-penrose": new CanvasControl($("#init-box-axes-canvas-penrose")[0] as HTMLCanvasElement, { name: "init_penrose", moveable: false, animate: false }),
+    "axes": [new Vector2D(), new Vector2D(), new Vector2D()] as [Vector2D, Vector2D, Vector2D],
     "status": ["valid"]
 };
 
-let c = new CanvasControl($("#main-canvas > canvas")[0]);
+let c = new CanvasControl($("#main-canvas > canvas")[0] as HTMLCanvasElement);
 
 document.addEventListener("keydown", e => {
     const active = document.activeElement;
+    if (active === null) return;
     if (active.tagName === "INPUT" || active.tagName === "TEXTAREA") {
         return;
     }
@@ -40,7 +39,7 @@ document.addEventListener("keydown", e => {
     if ($("dialog[open]").length) {
         switch (key) {
             case "i":
-                $("#info-box")[0].close();
+                ($("#info-box")[0] as HTMLDialogElement).close();
                 break;
         }
         return;
@@ -61,18 +60,18 @@ document.addEventListener("keydown", e => {
             $(".tool-button.selected").first().trigger("click");
             break;
         case "i":
-            $("#info-box")[0].showModal();
+            ($("#info-box")[0] as HTMLDialogElement).showModal();
             break;
         case "delete":
         case "backspace":
         case "d":
             if (c.tool_status.tool !== "select") return;
             if (!c.selected_elements.selected.length) return;
-            utils.delete_element(c, c.selected_elements.selected[c.selected_elements.selected.length - 1]);
+            utils.delete_element(c, c.selected_elements.selected[c.selected_elements.selected.length - 1]!);
             break;
         case "c":
             if (!c.selected_elements.selected.length) return;
-            utils.center_element(c, c.selected_elements.selected[c.selected_elements.selected.length - 1]);
+            utils.center_element(c, c.selected_elements.selected[c.selected_elements.selected.length - 1]!);
             break;
         case "s":
             storage.download_project(c);
@@ -85,28 +84,28 @@ document.addEventListener("keydown", e => {
 
 $("#init-box-axes-grid").on("input", "> input", function() {
     init.status = ["valid"];
-    let axes_polar = [];
+    let axes_polar: { length: number, angle: number }[] = [];
     $("#init-box-axes-grid > input").each(function() {
         const axis = +$(this).data("axis");
-        const setting = $(this).data("setting");
-        const value = +$(this).val();
+        const setting = $(this).data("setting") as "length" | "angle";
+        const value = +$(this).val()!;
 
-        if (!axes_polar[axis - 1]) axes_polar[axis - 1] = {};
+        if (!axes_polar[axis - 1]) axes_polar[axis - 1] = { length: 1, angle: 0 };
 
         if (setting === "length" && value <= 0) {
             init.status = ["invalid", "Length must be greater than 0"];
-            axes_polar[axis - 1][setting] = 1;
+            axes_polar[axis - 1]![setting] = 1;
         } else {
-            axes_polar[axis - 1][setting] = value;
+            axes_polar[axis - 1]![setting] = value;
         }
     });
 
     axes_polar = axes_polar.map(axis => ({ length: axis.length, angle: axis.angle % 360 }));
-    init.axes = axes_polar.map(axis => v.polar_to_cartesian(axis.length, axis.angle));
+    init.axes = axes_polar.map(axis => Vector2D.polar_to_cartesian(axis.length, axis.angle)) as [Vector2D, Vector2D, Vector2D];
     let sum = 0;
     let invalid = false;
     for (let i=0; i<3; i++) {
-        const diff = (axes_polar[(i + 1) % 3].angle - axes_polar[i].angle + 720) % 360;
+        const diff = (axes_polar[(i + 1) % 3]!.angle - axes_polar[i]!.angle + 720) % 360;
         if (diff === 180) {
             invalid = true;
             break;
@@ -130,7 +129,7 @@ $("#init-box-axes-grid").on("input", "> input", function() {
     } else {
         init["init-penrose"].clear();
         $("#init-box-confirm").css("color", "var(--error-color)");
-        $("#init-box-axes-message").text(init.status[1]).removeClass("invisible");
+        $("#init-box-axes-message").text(init.status[1]!).removeClass("invisible");
     }
 });
 
@@ -139,11 +138,9 @@ $("#init-box-confirm").on("click", function() {
     const axes = init.axes;
     c.set_axes(axes);
     c.activate();
-    $("#init-box")[0].close();
+    ($("#init-box")[0] as HTMLDialogElement).close();
     init["init-vertex"].destroy();
     init["init-penrose"].destroy();
-    init["init-vertex"] = null;
-    init["init-penrose"] = null;
     utils.message("success", "Axes set successfully!");
 });
 
@@ -153,11 +150,9 @@ $("#init-box-open").on("click", function() {
             c.destroy();
             c = new_c;
             c.activate();
-            $("#init-box")[0].close();
+            ($("#init-box")[0] as HTMLDialogElement).close();
             init["init-vertex"].destroy();
             init["init-penrose"].destroy();
-            init["init-vertex"] = null;
-            init["init-penrose"] = null;
 
             $(".tool-button.selected").first().trigger("click");
         }
@@ -180,7 +175,7 @@ $("#toolbar").on("click", ".tool-button", function() {
     tool_button.addClass("selected");
 
     tool_button.data("tool", $(this).data("tool"));
-    tool_button.children(".tool-icon").attr("src", $(this).children(".tool-icon").attr("src"));
+    tool_button.children(".tool-icon").attr("src", $(this).children(".tool-icon").attr("src")!);
     utils.select_tool(c, $(this).data("tool"));
 });
 
@@ -193,7 +188,7 @@ $("#element-list").on("click", "> .element-list-item > button", function() {
         } else {
             c.selected_elements.selected = [$(this).data("id")];
             c.selected_elements.hovered = -1;
-            utils.reload_element_settings(c, c.selected_elements.selected[0]);
+            utils.reload_element_settings(c, c.selected_elements.selected[0]!);
         }
         c.render_frame();
     }
@@ -213,12 +208,12 @@ $("#element-list").on("click", "> .element-list-item > button", function() {
 
 $("#element-settings").on("input", "#element-settings-grid > input", function() {
     const id = $("#element-settings-title").data("id");
-    let element, type;
+    let element: Vertex | Beam = new Vertex(c, new Vector2D()), type: "vertex" | "beam" = "vertex";
     if (c.vertices.has(id)) {
-        element = c.vertices.get(id);
+        element = c.vertices.get(id)!;
         type = "vertex";
     } else if (c.beams.has(id)) {
-        element = c.beams.get(id);
+        element = c.beams.get(id)!;
         type = "beam";
     }
 
@@ -244,18 +239,20 @@ $("#tool-box").on("input", "#tool-box-add-vertex-coordinates input", function() 
     switch(setting) {
         case "x":
         case "y": {
-            const pos = [
-                +inputs.filter("[data-setting='x']").val() ?? 0,
-                +inputs.filter("[data-setting='y']").val() ?? 0
-            ];
+            const pos = new Vector2D(
+                +(inputs.filter("[data-setting='x']").val() ?? 0),
+                +(inputs.filter("[data-setting='y']").val() ?? 0)
+            );
 
             // Maintain axis_3 coordinate while changing axis_1 and axis_2 to fit the new x and y coordinates
             const axes = c.axes;
-            const axis_3 = inputs.filter("[data-setting='axis_3']").val() ?? 0;
-            const new_pos = v.sub(pos, v.scale(axes[2], axis_3));
-            const result = v.lineq2(axes[0], axes[1], new_pos);
-            const axis_1 = result[0];
-            const axis_2 = result[1];
+            const axis_3 = +(inputs.filter("[data-setting='axis_3']").val() ?? 0);
+            const new_pos = pos.sub(axes[2].scale(axis_3));
+            const result = Vector2D.lineq2(axes[0], axes[1], new_pos);
+            if (result === "infinite" || result === "none") return;
+
+            const axis_1 = result.x;
+            const axis_2 = result.y;
             inputs.filter("[data-setting='axis_1']").val(axis_1);
             inputs.filter("[data-setting='axis_2']").val(axis_2);
 
@@ -267,15 +264,15 @@ $("#tool-box").on("input", "#tool-box-add-vertex-coordinates input", function() 
         case "axis_1":
         case "axis_2":
         case "axis_3": {
-            const axes = [
-                +inputs.filter("[data-setting='axis_1']").val() ?? 0,
-                +inputs.filter("[data-setting='axis_2']").val() ?? 0,
-                +inputs.filter("[data-setting='axis_3']").val() ?? 0
+            const axes: [number, number, number] = [
+                +(inputs.filter("[data-setting='axis_1']").val() ?? 0),
+                +(inputs.filter("[data-setting='axis_2']").val() ?? 0),
+                +(inputs.filter("[data-setting='axis_3']").val() ?? 0)
             ];
-            const pos = v.add(v.scale(c.axes[0], axes[0]), v.add(v.scale(c.axes[1], axes[1]), v.scale(c.axes[2], axes[2])));
+            const pos = c.axes[0].scale(axes[0]).add(c.axes[1].scale(axes[1])).add(c.axes[2].scale(axes[2]));
 
-            inputs.filter("[data-setting='x']").val(pos[0]);
-            inputs.filter("[data-setting='y']").val(pos[1]);
+            inputs.filter("[data-setting='x']").val(pos.x);
+            inputs.filter("[data-setting='y']").val(pos.y);
 
             c.preview_elements.vertices = [];
             c.preview_elements.vertices.push(c.create_vertex(pos, { preview: true }));
@@ -285,26 +282,26 @@ $("#tool-box").on("input", "#tool-box-add-vertex-coordinates input", function() 
 
     }
 }).on("input", "#tool-box-extrude-vertex-length input", function() {
-    const setting = $(this).data("setting");
+    const setting = $(this).data("setting") as "length" | "axis";
     const inputs = $("#tool-box-extrude-vertex-length input");
-    const direction = c.preview_elements.axes[0].direction;
-    const axis = c.generate_axis_map().get(direction);
+    const direction = c.preview_elements.axes[0]!.direction;
+    const axis = c.generate_axis_map().get(direction)!;
     let length;
     switch(setting) {
         case "length": {
-            length = +inputs.filter("[data-setting='length']").val() ?? 0;
-            inputs.filter("[data-setting='axis']").val(length / v.len(axis));
+            length = +(inputs.filter("[data-setting='length']").val() ?? 0);
+            inputs.filter("[data-setting='axis']").val(length / axis.len());
             break;
         }
         case "axis": {
-            length = +inputs.filter("[data-setting='axis']").val() ?? 0;
-            length *= v.len(axis);
+            length = +(inputs.filter("[data-setting='axis']").val() ?? 0);
+            length *= axis.len();
             inputs.filter("[data-setting='length']").val(length);
             break;
         }
     }
 
-    c.preview_elements.axes[0].show = true;
+    c.preview_elements.axes[0]!.show = true;
     c.preview_elements.vertices = [];
     c.preview_elements.beams[c.preview_elements.beams.length - 1]?.destroy();
     c.preview_elements.beams = [];
@@ -314,9 +311,9 @@ $("#tool-box").on("input", "#tool-box-add-vertex-coordinates input", function() 
         return;
     }
 
-    const vertex1 = c.vertices.get(c.selected_elements.selected[c.selected_elements.selected.length - 1]);
-    const vertex2 = c.create_vertex(v.add(vertex1.position, v.scale(v.unit(axis), length)), { preview: true });
-    c.preview_elements.axes[0].show = false;
+    const vertex1 = c.vertices.get(c.selected_elements.selected[c.selected_elements.selected.length - 1]!)!;
+    const vertex2 = c.create_vertex(vertex1.position.add(axis.unit().scale(length)), { preview: true });
+    c.preview_elements.axes[0]!.show = false;
     c.preview_elements.vertices.push(vertex2);
     c.preview_elements.beams.push(c.create_beam([vertex1, vertex2], Math.abs(direction), { preview: true }));
     c.render_frame();
@@ -325,15 +322,15 @@ $("#tool-box").on("input", "#tool-box-add-vertex-coordinates input", function() 
         case "add-vertex-coordinates":
             if (c.preview_elements.vertices.length !== 1) return;
 
-            c.register_element(c.preview_elements.vertices[0]);
+            c.register_element(c.preview_elements.vertices[0]!);
             c.preview_elements.vertices = [];
             c.render_frame();
             break;
         case "extrude-vertex-length":
             if (c.preview_elements.beams.length !== 1) return;
 
-            c.register_element(c.preview_elements.beams[0]);
-            c.register_element(c.preview_elements.vertices[0]);
+            c.register_element(c.preview_elements.beams[0]!);
+            c.register_element(c.preview_elements.vertices[0]!);
             c.preview_elements.beams = [];
             c.preview_elements.vertices = [];
             c.selected_elements.selected = [];
@@ -356,60 +353,66 @@ $(".general-settings-section-grid > input").on("change", function() {
     if ($(this).parent().data("setting_type") === "rendering_styles") {
         switch ($(this).data("setting")) {
             case "background_color":
-                c.canvas.style.backgroundColor = $(this).val();
+                c.canvas.style.backgroundColor = $(this).val() as string;
                 break;
             case "vertex_fill_color_1":
-                c.settings.fill_styles.vertex[0] = $(this).val();
+                c.settings.fill_styles.vertex[0] = $(this).val() as string;
                 break;
             case "vertex_fill_color_2":
-                c.settings.fill_styles.vertex[1] = $(this).val();
+                c.settings.fill_styles.vertex[1] = $(this).val() as string;
                 break;
             case "vertex_fill_color_3":
-                c.settings.fill_styles.vertex[2] = $(this).val();
+                c.settings.fill_styles.vertex[2] = $(this).val() as string;
                 break;
             case "beam_fill_color_1":
-                c.settings.fill_styles.beam[0] = $(this).val();
+                c.settings.fill_styles.beam[0] = $(this).val() as string;
                 break;
             case "beam_fill_color_2":
-                c.settings.fill_styles.beam[1] = $(this).val();
+                c.settings.fill_styles.beam[1] = $(this).val() as string;
                 break;
             case "beam_fill_color_3":
-                c.settings.fill_styles.beam[2] = $(this).val();
+                c.settings.fill_styles.beam[2] = $(this).val() as string;
                 break;
             case "hovered_color": {
-                c.settings.hovered_style = utils.build_style_with_alpha($(this).val(), utils.parse_style_with_alpha(c.settings.hovered_style).alpha);
+                c.settings.hovered_style = utils.build_style_with_alpha($(this).val() as string, utils.parse_style_with_alpha(c.settings.hovered_style).alpha);
                 break;
             }
             case "hovered_alpha": {
-                if ($(this).val() < 0) {
+                if ($(this).val() === "") {
                     $(this).val(0);
-                } else if ($(this).val() > 1) {
+                } else if (+$(this).val()! < 0) {
+                    $(this).val(0);
+                } else if (+$(this).val()! > 1) {
                     $(this).val(1);
                 }
-                c.settings.hovered_style = utils.build_style_with_alpha(utils.parse_style_with_alpha(c.settings.hovered_style).color, $(this).val());
+                c.settings.hovered_style = utils.build_style_with_alpha(utils.parse_style_with_alpha(c.settings.hovered_style).color, +$(this).val()!);
                 break;
             }
             case "selected_color":
-                c.settings.selected_style = utils.build_style_with_alpha($(this).val(), utils.parse_style_with_alpha(c.settings.selected_style).alpha);
+                c.settings.selected_style = utils.build_style_with_alpha($(this).val() as string, utils.parse_style_with_alpha(c.settings.selected_style).alpha);
                 break;
             case "selected_alpha":
-                if ($(this).val() < 0) {
+                if ($(this).val() === "") {
                     $(this).val(0);
-                } else if ($(this).val() > 1) {
+                } else if (+$(this).val()! < 0) {
+                    $(this).val(0);
+                } else if (+$(this).val()! > 1) {
                     $(this).val(1);
                 }
-                c.settings.selected_style = utils.build_style_with_alpha(utils.parse_style_with_alpha(c.settings.selected_style).color, $(this).val());
+                c.settings.selected_style = utils.build_style_with_alpha(utils.parse_style_with_alpha(c.settings.selected_style).color, +$(this).val()!);
                 break;
             case "axis_arrow_color":
-                c.settings.axis_style = $(this).val();
+                c.settings.axis_style = $(this).val() as string;
                 break;
             case "preview_alpha":
-                if ($(this).val() < 0) {
+                if ($(this).val() === "") {
                     $(this).val(0);
-                } else if ($(this).val() > 1) {
+                } else if (+$(this).val()! < 0) {
+                    $(this).val(0);
+                } else if (+$(this).val()! > 1) {
                     $(this).val(1);
                 }
-                c.settings.preview_alpha = +$(this).val();
+                c.settings.preview_alpha = +$(this).val()!;
                 break;
         }
         c.render_frame();
@@ -417,11 +420,11 @@ $(".general-settings-section-grid > input").on("change", function() {
 });
 
 $("#button-info").on("click", function() {
-    $("#info-box")[0].showModal();
+    ($("#info-box")[0] as HTMLDialogElement).showModal();
 });
 
 $("#info-box-close").on("click", function() {
-    $("#info-box")[0].close();
+    ($("#info-box")[0] as HTMLDialogElement).close();
 });
 
 $("#button-download").on("click", () => {

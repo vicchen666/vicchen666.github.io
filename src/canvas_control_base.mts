@@ -1,5 +1,11 @@
 import { Vector2D } from "./vectors.mjs";
 
+export type CanvasControlOptions = {
+    name?: string;
+    moveable?: boolean;
+    animate?: boolean;
+    frame_interval?: number;
+};
 export default class CanvasControlBase {
     canvas: HTMLCanvasElement;
     ctx: CanvasRenderingContext2D;
@@ -28,7 +34,7 @@ export default class CanvasControlBase {
         resize: () => void;
     }
 
-    constructor(canvas: HTMLCanvasElement, { name="main", moveable=true, animate=true, frame_interval=10 } = {}) {
+    constructor(canvas: HTMLCanvasElement, { name= "main", moveable=true, animate=true, frame_interval=10 }: CanvasControlOptions = {}) {
         this.canvas = canvas;
         this.ctx = canvas.getContext("2d")!;
         this.animate = animate;

@@ -8,6 +8,7 @@
     --secondary-bright-color: #a9a9a9;
     --error-color: #c62828;
     --success-color: #358d35;
+    --warn-color: #f59e0b;
 
     --background-color: var(--primary-darker-color);
     --text-color: var(--primary-bright-color);
@@ -32,6 +33,7 @@
     --secondary-bright-color: #a9a9a9;
     --error-color: #c62828;
     --success-color: #358d35;
+    --warn-color: #f59e0b;
 
     --background-color: var(--primary-darker-color);
     --text-color: var(--primary-bright-color);

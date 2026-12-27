@@ -63,8 +63,6 @@ $("#input-loot-luck-calculate").on("click", () => {
             let pr_percent = pr * 100;
             let pr_difference_percent = 100 - pr_percent;
             let formatted_pr;
-            console.log(pr_percent);
-            console.log(exact_chance);
             if (pr_difference_percent > 0 && pr_difference_percent < 1e-4) {
                 formatted_pr = "100 - " + pr_difference_percent.toExponential(2).replace("e", " * 10^");
             }

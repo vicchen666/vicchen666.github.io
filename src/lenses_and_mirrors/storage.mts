@@ -75,10 +75,15 @@ export function open_project() {
             return;
         }
 
+        const cleanup = function() {
+            input.removeEventListener("change", handle_change);
+            input.removeEventListener("cancel", handle_cancel);
+            input.value = "";
+        };
+
         const handle_change = function() {
             const file = input.files![0];
-            input.removeEventListener("change", handle_change);
-            input.value = "";
+            cleanup();
 
             if (!file) {
                 resolve(null);
@@ -88,7 +93,13 @@ export function open_project() {
             read_project(file).then(resolve);
         };
 
+        const handle_cancel = function() {
+            cleanup();
+            resolve(null);
+        };
+
         input.addEventListener("change", handle_change);
+        input.addEventListener("cancel", handle_cancel);
         input.click();
     });
 }
@@ -117,9 +128,16 @@ function read_project(file: File) {
 
 function load_project(data: any) {
     let c = new CanvasControl($("#main-canvas > canvas")[0] as HTMLCanvasElement);
-    if (!data.project || data.project !== "Lenses and Mirrors") {
-        console.warn("Invalid project file (possibly caused by outdated or incorrect file):", data.project);
+    if (!data.project) {
+        console.warn("No project name found.");
+        utils.message("warn", "No project name found. Possibly caused by outdated file.");
+    } else if (data.project !== "Lenses and Mirrors") {
+        console.error("Invalid project file. The file is for a different project:", data.project);
+        utils.message("fail", "Failed to open project! The file is for a different project: " + data.project);
+        c.destroy();
+        return null;
     }
+
     try {
         switch (data.version) {
             case 1:

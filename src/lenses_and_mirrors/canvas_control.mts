@@ -1,5 +1,4 @@
-﻿import $ from "jquery";
-import CanvasControlBase from "../canvas_control_base.mjs";
+﻿import CanvasControlBase from "../canvas_control_base.mjs";
 import { Vector2D } from "../vectors.mjs";
 
 const TAU = Math.PI * 2;
@@ -12,6 +11,7 @@ export default class CanvasControl extends CanvasControlBase {
     elements_settings: Record<string, string[]>;
     elements: ElementMap;
     light_path: [Vector2D, Vector2D?][][] = [];
+    next_name: { element: number };
 
     constructor(canvas: HTMLCanvasElement, options = {}) {
         super(canvas, options);

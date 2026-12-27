@@ -120,7 +120,7 @@ export function reload_general_settings(c: CanvasControl) {
     });
 }
 
-type MessageType = "success" | "fail";
+type MessageType = "success" | "fail" | "warn";
 export function message(type: MessageType, text: string) {
     switch (type) {
         case "success":
@@ -128,6 +128,9 @@ export function message(type: MessageType, text: string) {
             break;
         case "fail":
             $("#message-box").css("background-color", "var(--error-color)");
+            break;
+        case "warn":
+            $("#message-box").css("background-color", "var(--warning-color)");
             break;
     }
     $("#message-box").text(text).hide().fadeIn(500).delay(3000).fadeOut(1000);

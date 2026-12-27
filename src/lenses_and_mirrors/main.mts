@@ -83,37 +83,7 @@ $(".element-add-item > button").on("click", function() {
         type = "mirror";
     }
 
-    const element = new Element(c.next_id, `${$(this).text()} ${c.next_name.element!++}`, type, position, is_convex);
-    
-    // const element = {id: c.next_id, name:`New ${$(this).text()}`, type: "lens", position: position, size: 400, rotation: -90, unit_vector: [0, -1], angle: 90, focal_length: 200, density: 100};
-    // switch($(this).parent().index()) {
-    //     case 1:
-    //         element.focal_length = -200;
-    //         break;
-    //     case 2:
-    //         element.type = "mirror";
-    //         element.focal_length = -200;
-    //         break;
-    //     case 3:
-    //         element.type = "mirror";
-    //         break;
-    //     case 4:
-    //         element.type = "flat_mirror";
-    //         break;
-    //     case 5:
-    //         element.type = "barrier";
-    //         break;
-    //     case 6:
-    //         element.type = "point";
-    //         element.rotation = 0;
-    //         element.unit_vector = [1, 0];
-    //         break;
-    //     case 7:
-    //         element.type = "parallel";
-    //         element.rotation = 0;
-    //         element.unit_vector = [1, 0];
-    //         break;
-    // }
+    const element = new Element(c.next_id, `${$(this).text()} ${c.next_name.element++}`, type, position, is_convex);
 
     $("#element-list").append($("<li>").addClass("element-list-item").append($("<button>").data("id", c.next_id++).text(element.name)));
     c.add_element(element);

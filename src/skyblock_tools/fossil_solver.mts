@@ -309,7 +309,6 @@ $("#fossil-solver-excavator").on("click", ".invslot", function(e) {
     // Build the selectable states while omitting the slot's current state.
     let select_list = [invslot_state.blank, invslot_state.fossil, invslot_state.unknown, invslot_state.barrier];
     let slot_item = select_slot.data("state") as invslot_state;
-    console.log("slot_item: " + slot_item);
     if (slot_item === invslot_state.next) {
         slot_item = invslot_state.unknown;
     }
