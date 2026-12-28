@@ -201,7 +201,7 @@ $("#element-list").on("click", "> .element-list-item > button", function () {
 });
 $("#element-settings").on("input", "#element-settings-grid > input", function () {
     const id = $("#element-settings-title").data("id");
-    let element = new Vertex(c, new Vector2D()), type = "vertex";
+    let element = c.create_vertex(new Vector2D()), type = "vertex";
     if (c.vertices.has(id)) {
         element = c.vertices.get(id);
         type = "vertex";
@@ -407,6 +407,9 @@ $("#button-info").on("click", function () {
 });
 $("#info-box-close").on("click", function () {
     $("#info-box")[0].close();
+});
+$("#button-export").on("click", function () {
+    storage.export_svg(c, false);
 });
 $("#button-download").on("click", () => {
     storage.download_project(c);

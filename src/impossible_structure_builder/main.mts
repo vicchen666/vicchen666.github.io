@@ -208,7 +208,7 @@ $("#element-list").on("click", "> .element-list-item > button", function() {
 
 $("#element-settings").on("input", "#element-settings-grid > input", function() {
     const id = $("#element-settings-title").data("id");
-    let element: Vertex | Beam = new Vertex(c, new Vector2D()), type: "vertex" | "beam" = "vertex";
+    let element: Vertex | Beam = c.create_vertex(new Vector2D()), type: "vertex" | "beam" = "vertex";
     if (c.vertices.has(id)) {
         element = c.vertices.get(id)!;
         type = "vertex";
@@ -425,6 +425,11 @@ $("#button-info").on("click", function() {
 
 $("#info-box-close").on("click", function() {
     ($("#info-box")[0] as HTMLDialogElement).close();
+});
+
+$("#button-export").on("click", function() {
+    storage.export_svg(c, false);
+    // TODO: Add option to export with transparent background
 });
 
 $("#button-download").on("click", () => {

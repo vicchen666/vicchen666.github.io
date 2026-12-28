@@ -33,8 +33,10 @@ export class Vector2D {
     static sub(a: Vector2D, b: Vector2D) {
         return new Vector2D(a.x - b.x, a.y - b.y);
     }
-    static scale(v: Vector2D, s: number) {
-        return new Vector2D(v.x * s, v.y * s);
+    static scale(v: Vector2D, s: number): Vector2D;
+    static scale(v: Vector2D, sx: number, sy: number): Vector2D;
+    static scale(v: Vector2D, sx: number, sy = sx): Vector2D {
+        return new Vector2D(v.x * sx, v.y * sy);
     }
     static dot(a: Vector2D, b: Vector2D) {
         return a.x * b.x + a.y * b.y;
@@ -89,6 +91,16 @@ export class Vector2D {
         }
         return { min: new Vector2D(min_x, min_y), max: new Vector2D(max_x, max_y) };
     }
+    static scale_bounding_box(box: { min: Vector2D; max: Vector2D }, scale_ratio=new Vector2D(1, 1), pivot_ratio=new Vector2D(0.5, 0.5)) {
+        const box_size = box.max.sub(box.min);
+        const center = box.min.add(box_size.scale(pivot_ratio.x, pivot_ratio.y));
+
+        const new_size = box_size.scale(scale_ratio.x, scale_ratio.y);
+        const new_min = center.sub(new_size.scale(pivot_ratio.x, pivot_ratio.y));
+        const new_max = center.add(new_size.scale(1 - pivot_ratio.x, 1 - pivot_ratio.y));
+        return { min: new_min, max: new_max };
+    }
+
     static polar_to_cartesian(r: number, theta: number) {
         const rad = theta * TAU / 360;
         return new Vector2D(r * Math.cos(rad), r * Math.sin(rad));
@@ -98,6 +110,10 @@ export class Vector2D {
         const theta = Math.atan2(v.y, v.x) * 360 / TAU;
         return { r, theta };
     }
+    static to_svg_point(v: Vector2D, white_space=true) {
+        return `${v.x},${v.y}` + (white_space ? " " : "");
+    }
+
     static lineq2(a: Vector2D, b: Vector2D, c: Vector2D): Vector2DIntersectionResult {
         const delta = a.x * b.y - a.y * b.x;
         const delta_x = c.x * b.y - c.y * b.x;
@@ -172,8 +188,10 @@ export class Vector2D {
     sub(v: Vector2D) {
         return Vector2D.sub(this, v);
     }
-    scale(s: number) {
-        return Vector2D.scale(this, s);
+    scale(s: number): Vector2D;
+    scale(sx: number, sy: number): Vector2D;
+    scale(sx: number, sy = sx): Vector2D {
+        return Vector2D.scale(this, sx, sy);
     }
     dot(v: Vector2D) {
         return Vector2D.dot(this, v);
@@ -195,6 +213,9 @@ export class Vector2D {
     }
     cartesian_to_polar() {
         return Vector2D.cartesian_to_polar(this);
+    }
+    to_svg_point(white_space=true) {
+        return Vector2D.to_svg_point(this, white_space);
     }
     point_to_line_point(origin: Vector2D, dir: Vector2D) {
         return Vector2D.point_to_line_point(this, origin, dir);

@@ -80,7 +80,7 @@ export function element_list_drag_over(c) {
     };
 }
 export function reload_element_settings(c, id) {
-    let element = new Vertex(c, new Vector2D()), type = "vertex";
+    let element = c.create_vertex(new Vector2D()), type = "vertex";
     if (c.vertices.has(id)) {
         element = c.vertices.get(id);
         type = "vertex";

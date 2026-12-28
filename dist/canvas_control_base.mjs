@@ -169,22 +169,22 @@ export default class CanvasControlBase {
     clear() {
         this.ctx.clearRect(...this.origin.to_array(), this.canvas.width / this.size, -this.canvas.height / this.size);
     }
-    center_on(coordinates, percentage = new Vector2D(0.5, 0.5)) {
+    center_on(coordinates, center_ratio = new Vector2D(0.5, 0.5)) {
         const rect = this.canvas.getBoundingClientRect();
-        this.origin = coordinates.sub(new Vector2D(rect.width * percentage.x, -rect.height * percentage.y).scale(1 / this.size));
+        this.origin = coordinates.sub(new Vector2D(rect.width * center_ratio.x, -rect.height * center_ratio.y).scale(1 / this.size));
         this.set_canvas();
     }
-    get_canvas_center(percentage = new Vector2D(0.5, 0.5)) {
+    get_canvas_center(center_ratio = new Vector2D(0.5, 0.5)) {
         const rect = this.canvas.getBoundingClientRect();
-        return this.origin.add(new Vector2D(rect.width * percentage.x, -rect.height * percentage.y).scale(1 / this.size));
+        return this.origin.add(new Vector2D(rect.width * center_ratio.x, -rect.height * center_ratio.y).scale(1 / this.size));
     }
     // Choose the largest size that fits the bounding box in the canvas, and center the bounding box in the canvas.
     // Tips: Use Vector2D.get_bounding_box to get the bounding box of the points.
-    set_bounding_box(box, padding_percentage = 0) {
+    set_bounding_box(box, padding_ratio = 0) {
         const rect = this.canvas.getBoundingClientRect();
         const box_size = box.max.sub(box.min); // Width and height of the bounding box as a Vector2D
         this.size = Math.min(rect.width / box_size.x, rect.height / box_size.y);
-        this.size *= 1 - padding_percentage;
+        this.size *= 1 - padding_ratio;
         this.origin = box.max.add(box.min).scale(0.5).add(new Vector2D(-rect.width, rect.height).scale(0.5 / this.size));
         this.set_canvas();
     }

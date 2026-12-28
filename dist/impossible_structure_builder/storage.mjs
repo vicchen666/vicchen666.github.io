@@ -188,3 +188,15 @@ function register_element(c, element) {
     const button = $("<button>").data("id", element.id).text(element.name);
     $("#element-list").append($("<li>").addClass("element-list-item").append(order).append(button));
 }
+export function export_svg(c, transparent_background = false) {
+    const svg = c.export_svg(transparent_background);
+    const blob = new Blob([svg], { type: "image/svg+xml" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'Impossible Structure Builder.svg';
+    a.click();
+    a.href = "";
+    URL.revokeObjectURL(url);
+    utils.message("success", "Project exported as svg image!");
+}

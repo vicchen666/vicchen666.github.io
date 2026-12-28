@@ -28,8 +28,8 @@ export class Vector2D {
     static sub(a, b) {
         return new Vector2D(a.x - b.x, a.y - b.y);
     }
-    static scale(v, s) {
-        return new Vector2D(v.x * s, v.y * s);
+    static scale(v, sx, sy = sx) {
+        return new Vector2D(v.x * sx, v.y * sy);
     }
     static dot(a, b) {
         return a.x * b.x + a.y * b.y;
@@ -85,6 +85,14 @@ export class Vector2D {
         }
         return { min: new Vector2D(min_x, min_y), max: new Vector2D(max_x, max_y) };
     }
+    static scale_bounding_box(box, scale_ratio = new Vector2D(1, 1), pivot_ratio = new Vector2D(0.5, 0.5)) {
+        const box_size = box.max.sub(box.min);
+        const center = box.min.add(box_size.scale(pivot_ratio.x, pivot_ratio.y));
+        const new_size = box_size.scale(scale_ratio.x, scale_ratio.y);
+        const new_min = center.sub(new_size.scale(pivot_ratio.x, pivot_ratio.y));
+        const new_max = center.add(new_size.scale(1 - pivot_ratio.x, 1 - pivot_ratio.y));
+        return { min: new_min, max: new_max };
+    }
     static polar_to_cartesian(r, theta) {
         const rad = theta * TAU / 360;
         return new Vector2D(r * Math.cos(rad), r * Math.sin(rad));
@@ -93,6 +101,9 @@ export class Vector2D {
         const r = Math.sqrt(v.x ** 2 + v.y ** 2);
         const theta = Math.atan2(v.y, v.x) * 360 / TAU;
         return { r, theta };
+    }
+    static to_svg_point(v, white_space = true) {
+        return `${v.x},${v.y}` + (white_space ? " " : "");
     }
     static lineq2(a, b, c) {
         const delta = a.x * b.y - a.y * b.x;
@@ -183,8 +194,8 @@ export class Vector2D {
     sub(v) {
         return Vector2D.sub(this, v);
     }
-    scale(s) {
-        return Vector2D.scale(this, s);
+    scale(sx, sy = sx) {
+        return Vector2D.scale(this, sx, sy);
     }
     dot(v) {
         return Vector2D.dot(this, v);
@@ -206,6 +217,9 @@ export class Vector2D {
     }
     cartesian_to_polar() {
         return Vector2D.cartesian_to_polar(this);
+    }
+    to_svg_point(white_space = true) {
+        return Vector2D.to_svg_point(this, white_space);
     }
     point_to_line_point(origin, dir) {
         return Vector2D.point_to_line_point(this, origin, dir);

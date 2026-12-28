@@ -1263,6 +1263,35 @@ export default class CanvasControl extends CanvasControlBase {
             vertex.fill();
         });
     }
+    export_svg(transparent_background = false) {
+        const bounding_box = Vector2D.get_bounding_box(Array.from(this.vertices.values()).map(vertex => vertex.position));
+        if (bounding_box === null)
+            return "";
+        const longest_axis = this.axes.reduce((max, axis) => axis.len() > max.len() ? axis : max, new Vector2D(0, 0));
+        const longest_axis_length_vector = new Vector2D(longest_axis.len(), longest_axis.len());
+        bounding_box.min = bounding_box.min.sub(longest_axis_length_vector);
+        bounding_box.max = bounding_box.max.add(longest_axis_length_vector);
+        const box = Vector2D.scale_bounding_box(bounding_box, new Vector2D(1.1, 1.1));
+        const width = box.max.x - box.min.x;
+        const height = box.max.y - box.min.y;
+        const max_side = 800;
+        const output_scale = Math.min(1, max_side / Math.max(width, height));
+        const output_width = width * output_scale;
+        const output_height = height * output_scale;
+        let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.min.x} ${box.min.y} ${box.max.x - box.min.x} ${box.max.y - box.min.y}" width="${output_width}" height="${output_height}" data-name="Impossible Structure Builder">\n`;
+        svg += `<g transform="scale(1,-1) translate(0,${-box.max.y - box.min.y})" data-name="Vertical Flip">\n`;
+        if (!transparent_background) {
+            svg += `<rect x="${box.min.x}" y="${box.min.y}" width="${box.max.x - box.min.x}" height="${box.max.y - box.min.y}" fill="${$("#main-canvas > canvas").css("background-color")}" data-name="Background" />\n`;
+        }
+        svg += "\n";
+        this.render_order.forEach(key => {
+            const element = this.beams.get(key) || this.vertices.get(key);
+            svg += element?.generate_svg();
+            svg += "\n\n";
+        });
+        svg += "</g>\n</svg>";
+        return svg;
+    }
     generate_axis_map(unit = false) {
         return new Map([
             [1, unit ? this.axes[0].unit() : this.axes[0]],
@@ -1498,6 +1527,28 @@ export class Vertex {
         ctx.closePath();
         ctx.fill();
     }
+    generate_svg() {
+        const c = this.c;
+        const settings = c.settings;
+        let svg = `<g data-type="vertex" data-name="${this.name}">\n`;
+        for (let i = 0; i < 3; i++) {
+            if (this.beams.has(i + 1))
+                continue;
+            const other_axes = c.axes.filter((_, j) => j !== i);
+            let position = this.position;
+            svg += `<polygon points="`;
+            svg += position.to_svg_point();
+            position = position.sub(other_axes[0]);
+            svg += position.to_svg_point();
+            position = position.sub(other_axes[1]);
+            svg += position.to_svg_point();
+            position = position.add(other_axes[0]);
+            svg += position.to_svg_point();
+            svg += `" style="fill:${settings.fill_styles.vertex[i]};" />\n`;
+        }
+        svg += "</g>";
+        return svg;
+    }
 }
 export class Beam {
     c;
@@ -1585,8 +1636,6 @@ export class Beam {
             const p1 = this.vertices[1].position.sub(other_axes[i]);
             const p2 = this.vertices[1].beams.get(-other_axes_index[i]).vertices[1].position.sub(other_axes[1 - i]);
             const overlapping_point = Vector2D.line_intersection(p1, main_axis, p2, other_axes[i]);
-            if (overlapping_point === "infinite" || overlapping_point === "none")
-                continue;
             ctx.fillStyle = settings.fill_styles.beam[this.direction - 1];
             ctx.save();
             ctx.globalAlpha = this.vertices[1].beams.get(-other_axes_index[i]).preview ? settings.preview_alpha : 1;
@@ -1598,8 +1647,6 @@ export class Beam {
             }
             else {
                 const alt_overlapping_point = Vector2D.line_intersection(p1, main_axis, p2, other_axes[1 - i]);
-                if (alt_overlapping_point === "infinite" || alt_overlapping_point === "none")
-                    continue;
                 ctx.lineTo(...p2.to_array());
                 ctx.lineTo(...alt_overlapping_point.to_array());
             }
@@ -1621,8 +1668,6 @@ export class Beam {
                 const p1 = this.vertices[0].position.sub(main_axis);
                 const p2 = this.vertices[1].position.sub(other_axes[1 - i]);
                 const overlapping_point = Vector2D.line_intersection(p1, other_axes[i], p2, main_axis);
-                if (overlapping_point === "infinite" || overlapping_point === "none")
-                    continue;
                 if (Vector2D.dot(overlapping_point.sub(p2), main_axis) > 0) {
                     ctx.lineTo(...position.sub(other_axes[1 - i]).to_array());
                     ctx.lineTo(...overlapping_point.to_array());
@@ -1630,8 +1675,6 @@ export class Beam {
                 else {
                     // If the overlapping point is inside the vertices[1]
                     const alt_overlapping_point = Vector2D.line_intersection(p1, other_axes[i], p2, other_axes[1 - i]);
-                    if (alt_overlapping_point === "infinite" || alt_overlapping_point === "none")
-                        continue;
                     ctx.lineTo(...alt_overlapping_point.to_array());
                 }
             }
@@ -1696,6 +1739,73 @@ export class Beam {
         ctx.lineTo(...this.vertices[1].position.sub(other_axes[1]).to_array());
         ctx.closePath();
         ctx.fill();
+    }
+    generate_svg() {
+        const c = this.c;
+        const settings = c.settings;
+        const axis_map = c.generate_axis_map();
+        const main_axis = axis_map.get(this.direction);
+        const other_axes_index = [1, 2, 3].filter(axis => axis !== this.direction);
+        const other_axes = other_axes_index.map(i => axis_map.get(i));
+        let svg = "";
+        for (let i = 0; i < 2; i++) {
+            // Draw the part of the other beams of the vertices[1] that is covered by the beam
+            // Continue if the other beam does not exist
+            if (!this.vertices[1].beams.has(-other_axes_index[i]))
+                continue;
+            // Continue if the other beam is shorter than the axis of the beam
+            if (this.vertices[1].position.sub(this.vertices[1].beams.get(-other_axes_index[i]).vertices[1].position).len() < axis_map.get(other_axes_index[i]).len())
+                continue;
+            const p1 = this.vertices[1].position.sub(other_axes[i]);
+            const p2 = this.vertices[1].beams.get(-other_axes_index[i]).vertices[1].position.sub(other_axes[1 - i]);
+            const overlapping_point = Vector2D.line_intersection(p1, main_axis, p2, other_axes[i]);
+            svg += `<g data-type="beam" data-name="${this.vertices[1].beams.get(-other_axes_index[i]).name}" data-hidden-by="${this.name}">\n`;
+            svg += `<polygon points="`;
+            svg += p1.to_svg_point();
+            svg += p1.sub(other_axes[1 - i]).to_svg_point();
+            if (Vector2D.dot(overlapping_point.sub(p2), other_axes[i]) > 0) {
+                svg += overlapping_point.to_svg_point();
+            }
+            else {
+                const alt_overlapping_point = Vector2D.line_intersection(p1, main_axis, p2, other_axes[1 - i]);
+                svg += p2.to_svg_point();
+                svg += alt_overlapping_point.to_svg_point();
+            }
+            svg += `" style="fill:${settings.fill_styles.beam[this.direction - 1]};" />\n`;
+            svg += "</g>\n";
+        }
+        svg += `<g data-type="beam" data-name="${this.name}">\n`;
+        for (let i = 0; i < 2; i++) {
+            // Draw the part of the beam that is not covered by the other beam
+            if (this.vertices[0].position.sub(this.vertices[1].position).len() < axis_map.get(this.direction).len())
+                continue;
+            svg += `<polygon points="`;
+            let position = this.vertices[1].position;
+            svg += position.to_svg_point();
+            if (this.vertices[0].beams.has(other_axes_index[i])) {
+                // If the beam is covered by the other beam of the vertices[0]
+                const p1 = this.vertices[0].position.sub(main_axis);
+                const p2 = this.vertices[1].position.sub(other_axes[1 - i]);
+                const overlapping_point = Vector2D.line_intersection(p1, other_axes[i], p2, main_axis);
+                if (Vector2D.dot(overlapping_point.sub(p2), main_axis) > 0) {
+                    svg += position.sub(other_axes[1 - i]).to_svg_point();
+                    svg += overlapping_point.to_svg_point();
+                }
+                else {
+                    // If the overlapping point is inside the vertices[1]
+                    const alt_overlapping_point = Vector2D.line_intersection(p1, other_axes[i], p2, other_axes[1 - i]);
+                    svg += alt_overlapping_point.to_svg_point();
+                }
+            }
+            else {
+                svg += position.sub(other_axes[1 - i]).to_svg_point();
+                svg += this.vertices[0].position.sub(main_axis).sub(other_axes[1 - i]).to_svg_point();
+            }
+            svg += this.vertices[0].position.sub(main_axis).to_svg_point();
+            svg += `" style="fill:${settings.fill_styles.beam[other_axes_index[i] - 1]};" />\n`;
+        }
+        svg += "</g>";
+        return svg;
     }
 }
 export class Axis {

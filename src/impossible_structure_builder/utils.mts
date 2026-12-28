@@ -86,7 +86,7 @@ export function element_list_drag_over(c: CanvasControl) {
 }
 
 export function reload_element_settings(c: CanvasControl, id: number) {
-    let element: Vertex | Beam = new Vertex(c, new Vector2D()), type: "vertex" | "beam"= "vertex";
+    let element: Vertex | Beam = c.create_vertex(new Vector2D()), type: "vertex" | "beam"= "vertex";
     if (c.vertices.has(id)) {
         element = c.vertices.get(id)!;
         type = "vertex";
