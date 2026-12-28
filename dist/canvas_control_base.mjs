@@ -55,7 +55,7 @@ export default class CanvasControlBase {
     setup_listeners() {
         if (!this.moveable)
             return;
-        this.canvas.addEventListener("wheel", this._listeners.wheel);
+        this.canvas.addEventListener("wheel", this._listeners.wheel, { passive: true });
         this.canvas.addEventListener("mouseleave", this._listeners.mouseleave);
         this.canvas.addEventListener("mousedown", this._listeners.mousedown);
         window.addEventListener("mousemove", this._listeners.mousemove);
