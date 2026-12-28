@@ -1812,4 +1812,3 @@ export class Axis {
         ctx.restore();
     }
 }
-

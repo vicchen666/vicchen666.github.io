@@ -237,16 +237,20 @@ export function parse_style_with_alpha(style) {
     };
 }
 export function message(type, text) {
+    const message = $("<div>");
+    $("#message-box").append(message);
     switch (type) {
         case "success":
-            $("#message-box").css("background-color", "var(--success-color)");
+            message.css("background-color", "var(--success-color)");
             break;
-        case "fail":
-            $("#message-box").css("background-color", "var(--error-color)");
+        case "error":
+            message.css("background-color", "var(--error-color)");
             break;
         case "warn":
-            $("#message-box").css("background-color", "var(--warn-color)");
+            message.css("background-color", "var(--warn-color)");
             break;
     }
-    $("#message-box").text(text).hide().fadeIn(500).delay(3000).fadeOut(1000);
+    message.text(text).hide().fadeIn(500).delay(3000).fadeOut(1000, function () {
+        $(this).remove();
+    });
 }

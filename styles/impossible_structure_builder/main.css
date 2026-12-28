@@ -422,11 +422,17 @@ body {
 
 /* message */
 #message-box {
+    display: flex;
+    flex-direction: column;
     position: absolute;
     z-index: 3;
     top: 220px;
     left: 50%;
     font-size: 30px;
-    padding: 10px;
     transform: translateX(-50%);
+    gap: 10px;
+}
+#message-box > div {
+    border-radius: 5px;
+    padding: 10px;
 }

@@ -114,12 +114,12 @@ function read_project(file: File) {
                 resolve(new_c);
             } catch (err) {
                 console.error(err);
-                utils.message("fail", "Failed to open project! Invalid JSON file.");
+                utils.message("error", "Failed to open project! Invalid JSON file.");
                 resolve(null);
             }
         };
         reader.onerror = function() {
-            utils.message("fail", "Failed to read the selected file.");
+            utils.message("error", "Failed to read the selected file.");
             resolve(null);
         };
         reader.readAsText(file);
@@ -133,7 +133,7 @@ function load_project(data: any) {
         utils.message("warn", "No project name found. Possibly caused by outdated file.");
     } else if (data.project !== "Lenses and Mirrors") {
         console.error("Invalid project file. The file is for a different project:", data.project);
-        utils.message("fail", "Failed to open project! The file is for a different project: " + data.project);
+        utils.message("error", "Failed to open project! The file is for a different project: " + data.project);
         c.destroy();
         return null;
     }
@@ -195,7 +195,7 @@ function load_project(data: any) {
         }
     } catch (err) {
         console.error(err);
-        utils.message("fail", "Failed to open project! Invalid JSON structure.");
+        utils.message("error", "Failed to open project! Invalid JSON structure.");
         c.destroy();
         return null;
     }
