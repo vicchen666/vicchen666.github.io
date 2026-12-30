@@ -218,8 +218,8 @@ function register_element(c: CanvasControl, element: Vertex | Beam) {
     $("#element-list").append($("<li>").addClass("element-list-item").append(order).append(button));
 }
 
-export function export_svg(c: CanvasControl, transparent_background=false) {
-    const svg = c.export_svg(transparent_background);
+export function export_svg(c: CanvasControl, transparent_background=false, add_outline=false) {
+    const svg = c.export_svg(transparent_background, add_outline);
     const blob = new Blob([svg], { type: "image/svg+xml" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

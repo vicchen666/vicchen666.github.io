@@ -440,6 +440,10 @@ body {
 #export-box select {
     background-color: var(--primary-color);
 }
+#export-box input[type="checkbox"] {
+    width: 20px;
+    height: 20px;
+}
 #export-box-header {
     display: flex;
     justify-content: space-between;
@@ -466,6 +470,7 @@ body {
 #export-box-options-grid {
     display: grid;
     grid-template-columns: auto auto;
+    align-items: center;
 }
 #export-box-options-grid > * {
     margin: 5px;

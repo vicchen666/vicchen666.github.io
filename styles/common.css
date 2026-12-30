@@ -39,6 +39,12 @@ li > button, li > .text-button{
     text-decoration: none;
     color: var(--text-color);
 }
+.tooltip {
+    cursor: help;
+    text-decoration: underline dotted;
+    text-underline-offset: 4px;
+    text-decoration-color: var(--tooltip-underline-color);
+}
 input {
     background-color: var(--secondary-color);
     color: var(--text-color);

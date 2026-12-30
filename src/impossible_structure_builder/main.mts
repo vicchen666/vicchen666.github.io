@@ -437,7 +437,8 @@ $("#export-box").on("click", "#export-box-close", function() {
     ($("#export-box")[0] as HTMLDialogElement).close();
 
     const transparent_background = $("#export-box-options-grid > select[data-setting='background']").val() === "transparent";
-    storage.export_svg(c, transparent_background);
+    const add_outline = $("#export-box-options-grid > input[data-setting='outline']").prop("checked") === true;
+    storage.export_svg(c, transparent_background, add_outline);
 });
 
 $("#button-download").on("click", () => {

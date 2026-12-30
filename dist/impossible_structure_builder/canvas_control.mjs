@@ -1263,12 +1263,12 @@ export default class CanvasControl extends CanvasControlBase {
             vertex.fill();
         });
     }
-    export_svg(transparent_background = false) {
+    export_svg(transparent_background = false, add_outline = false) {
         const bounding_box = Vector2D.get_bounding_box(Array.from(this.vertices.values()).map(vertex => vertex.position));
         if (bounding_box === null)
             return "";
-        const longest_axis = this.axes.reduce((max, axis) => axis.len() > max.len() ? axis : max, new Vector2D(0, 0));
-        const longest_axis_length_vector = new Vector2D(longest_axis.len(), longest_axis.len());
+        const axis_length_order = this.axes.map(axis => axis.len()).sort((a, b) => b - a);
+        const longest_axis_length_vector = new Vector2D(axis_length_order[0], axis_length_order[0]);
         bounding_box.min = bounding_box.min.sub(longest_axis_length_vector);
         bounding_box.max = bounding_box.max.add(longest_axis_length_vector);
         const box = Vector2D.scale_bounding_box(bounding_box, new Vector2D(1.1, 1.1));
@@ -1278,6 +1278,15 @@ export default class CanvasControl extends CanvasControlBase {
         const output_scale = Math.min(1, max_side / Math.max(width, height));
         const output_width = width * output_scale;
         const output_height = height * output_scale;
+        const vertex_face_widths = this.axes.flatMap((axis, index) => this.axes.slice(index + 1).map(other_axis => {
+            const longest_side = Math.max(axis.len(), other_axis.len());
+            const parallelogram_area = Math.abs(axis.x * other_axis.y - axis.y * other_axis.x);
+            return longest_side > 0 ? parallelogram_area / longest_side : 0;
+        }));
+        const smallest_vertex_face_width = Math.min(...vertex_face_widths);
+        const outline_width = add_outline
+            ? Math.min(this.settings.seal_cracks_line_width / output_scale, smallest_vertex_face_width * 0.05)
+            : 0;
         let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.min.x} ${box.min.y} ${box.max.x - box.min.x} ${box.max.y - box.min.y}" width="${output_width}" height="${output_height}" data-name="Impossible Structure Builder">\n`;
         svg += `<g transform="scale(1,-1) translate(0,${-box.max.y - box.min.y})" data-name="Vertical Flip">\n`;
         if (!transparent_background) {
@@ -1286,7 +1295,7 @@ export default class CanvasControl extends CanvasControlBase {
         svg += "\n";
         this.render_order.forEach(key => {
             const element = this.beams.get(key) || this.vertices.get(key);
-            svg += element?.generate_svg();
+            svg += element?.generate_svg(outline_width);
             svg += "\n\n";
         });
         svg += "</g>\n</svg>";
@@ -1527,7 +1536,7 @@ export class Vertex {
         ctx.closePath();
         ctx.fill();
     }
-    generate_svg() {
+    generate_svg(outline_width = 0) {
         const c = this.c;
         const settings = c.settings;
         let svg = `<g data-type="vertex" data-name="${this.name}">\n`;
@@ -1544,7 +1553,9 @@ export class Vertex {
             svg += position.to_svg_point();
             position = position.add(other_axes[0]);
             svg += position.to_svg_point();
-            svg += `" style="fill:${settings.fill_styles.vertex[i]};" />\n`;
+            const fill = settings.fill_styles.vertex[i];
+            const outline = outline_width > 0 ? ` stroke="${fill}" stroke-width="${outline_width}"` : "";
+            svg += `" style="fill:${fill};"${outline} />\n`;
         }
         svg += "</g>";
         return svg;
@@ -1740,7 +1751,7 @@ export class Beam {
         ctx.closePath();
         ctx.fill();
     }
-    generate_svg() {
+    generate_svg(outline_width = 0) {
         const c = this.c;
         const settings = c.settings;
         const axis_map = c.generate_axis_map();
@@ -1771,7 +1782,9 @@ export class Beam {
                 svg += p2.to_svg_point();
                 svg += alt_overlapping_point.to_svg_point();
             }
-            svg += `" style="fill:${settings.fill_styles.beam[this.direction - 1]};" />\n`;
+            const fill = settings.fill_styles.beam[this.direction - 1];
+            const outline = outline_width > 0 ? ` stroke="${fill}" stroke-width="${outline_width}"` : "";
+            svg += `" style="fill:${fill};"${outline} />\n`;
             svg += "</g>\n";
         }
         svg += `<g data-type="beam" data-name="${this.name}">\n`;
@@ -1802,7 +1815,9 @@ export class Beam {
                 svg += this.vertices[0].position.sub(main_axis).sub(other_axes[1 - i]).to_svg_point();
             }
             svg += this.vertices[0].position.sub(main_axis).to_svg_point();
-            svg += `" style="fill:${settings.fill_styles.beam[other_axes_index[i] - 1]};" />\n`;
+            const fill = settings.fill_styles.beam[other_axes_index[i] - 1];
+            const outline = outline_width > 0 ? ` stroke="${fill}" stroke-width="${outline_width}"` : "";
+            svg += `" style="fill:${fill};"${outline} />\n`;
         }
         svg += "</g>";
         return svg;
