@@ -6,6 +6,7 @@
     --primary-darker-color: #0f172a;
     --primary-bright-color: #ffffff;
     --secondary-bright-color: #a9a9a9;
+    --tertiary-bright-color: #767676;
     --error-color: #c62828;
     --success-color: #358d35;
     --warn-color: #f59e0b;
@@ -16,11 +17,11 @@
     --button-border-color: var(--secondary-bright-color);
     --button-hover-color: var(--tertiary-color);
     --header-color: var(--primary-color);
-    --input-border-color: var(--primary-bright-color);
-    --input-outline-color: var(--primary-bright-color);
-    --input-readonly-border-color: #9ca3af;
-    --input-readonly-text-color: #6b7280;
-    --select-border-color: var(--primary-bright-color);
+    --input-border-color: var(--secondary-bright-color);
+    --input-outline-color: var(--secondary-bright-color);
+    --input-readonly-border-color: var(--tertiary-bright-color);
+    --input-readonly-text-color: var(--tertiary-bright-color);
+    --select-border-color: var(--secondary-bright-color);
     --section-border-color: var(--secondary-bright-color);
     --scrollbar-color: var(--primary-bright-color);
 }

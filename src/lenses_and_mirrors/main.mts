@@ -232,8 +232,7 @@ $(".general-settings-section-grid > input").on("change", function() {
 $("#button-info").on("click", function() {
     ($("#info-box")[0] as HTMLDialogElement).showModal();
 });
-
-$("#info-box-close").on("click", function() {
+$("#info-box").on("click", "#info-box-close", function() {
     ($("#info-box")[0] as HTMLDialogElement).close();
 });
 

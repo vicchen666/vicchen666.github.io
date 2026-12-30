@@ -41,6 +41,9 @@ document.addEventListener("keydown", e => {
             case "i":
                 ($("#info-box")[0] as HTMLDialogElement).close();
                 break;
+            case "e":
+                ($("#export-box")[0] as HTMLDialogElement).close();
+                break;
         }
         return;
     };
@@ -79,10 +82,13 @@ document.addEventListener("keydown", e => {
         case "o":
             $("#button-open").click();
             break;
+        case "e":
+            ($("#export-box")[0] as HTMLDialogElement).showModal();
+            break;
     }
 });
 
-$("#init-box-axes-grid").on("input", "> input", function() {
+$("#init-box").on("input", "#init-box-axes-grid > input", function() {
     init.status = ["valid"];
     let axes_polar: { length: number, angle: number }[] = [];
     $("#init-box-axes-grid > input").each(function() {
@@ -131,9 +137,7 @@ $("#init-box-axes-grid").on("input", "> input", function() {
         $("#init-box-confirm").css("color", "var(--error-color)");
         $("#init-box-axes-message").text(init.status[1]!).removeClass("invisible");
     }
-});
-
-$("#init-box-confirm").on("click", function() {
+}).on("click", "#init-box-confirm", function() {
     if (init.status[0] === "invalid") return;
     const axes = init.axes;
     c.set_axes(axes);
@@ -142,9 +146,7 @@ $("#init-box-confirm").on("click", function() {
     init["init-vertex"].destroy();
     init["init-penrose"].destroy();
     utils.message("success", "Axes set successfully!");
-});
-
-$("#init-box-open").on("click", function() {
+}).on("click", "#init-box-open", function() {
     storage.open_project().then(new_c => {
         if (new_c !== null) {
             c.destroy();
@@ -422,14 +424,20 @@ $(".general-settings-section-grid > input").on("change", function() {
 $("#button-info").on("click", function() {
     ($("#info-box")[0] as HTMLDialogElement).showModal();
 });
-
-$("#info-box-close").on("click", function() {
+$("#info-box").on("click", "#info-box-close", function() {
     ($("#info-box")[0] as HTMLDialogElement).close();
 });
 
 $("#button-export").on("click", function() {
-    storage.export_svg(c, false);
-    // TODO: Add option to export with transparent background
+    ($("#export-box")[0] as HTMLDialogElement).showModal();
+});
+$("#export-box").on("click", "#export-box-close", function() {
+    ($("#export-box")[0] as HTMLDialogElement).close();
+}).on("click", "#export-box-confirm", function() {
+    ($("#export-box")[0] as HTMLDialogElement).close();
+
+    const transparent_background = $("#export-box-options-grid > select[data-setting='background']").val() === "transparent";
+    storage.export_svg(c, transparent_background);
 });
 
 $("#button-download").on("click", () => {

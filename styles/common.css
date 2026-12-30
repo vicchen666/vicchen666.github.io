@@ -53,7 +53,7 @@ input[readonly] {
 select {
     background-color: var(--secondary-color);
     color: var(--text-color);
-    border: 1px solid var(--input-border-color);
+    border: 1px solid var(--select-border-color);
     width: fit-content;
 }
 img {
