@@ -1329,14 +1329,14 @@ export default class CanvasControl extends CanvasControlBase {
         });
     }
 
-    export_svg(transparent_background=false, add_outline=false) {
+    export_svg(transparent_background=false, add_outline=false, margin=0) {
         const bounding_box = Vector2D.get_bounding_box(Array.from(this.vertices.values()).map(vertex => vertex.position));
         if (bounding_box === null) return "";
         const axis_length_order = this.axes.map(axis => axis.len()).sort((a, b) => b - a);
         const longest_axis_length_vector = new Vector2D(axis_length_order[0], axis_length_order[0]);
         bounding_box.min = bounding_box.min.sub(longest_axis_length_vector);
         bounding_box.max = bounding_box.max.add(longest_axis_length_vector);
-        const box = Vector2D.scale_bounding_box(bounding_box, new Vector2D(1.1, 1.1));
+        const box = Vector2D.scale_bounding_box(bounding_box, new Vector2D(1.1 + margin, 1.1 + margin));
 
         const width = box.max.x - box.min.x;
         const height = box.max.y - box.min.y;

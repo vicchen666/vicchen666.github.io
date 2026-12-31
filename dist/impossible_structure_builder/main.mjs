@@ -428,7 +428,8 @@ $("#export-box").on("click", "#export-box-close", function () {
     $("#export-box")[0].close();
     const transparent_background = $("#export-box-options-grid > select[data-setting='background']").val() === "transparent";
     const add_outline = $("#export-box-options-grid > input[data-setting='outline']").prop("checked") === true;
-    storage.export_svg(c, transparent_background, add_outline);
+    const margin = +$("#export-box-options-grid > input[data-setting='margin']").val();
+    storage.export_svg(c, transparent_background, add_outline, margin);
 });
 $("#button-download").on("click", () => {
     storage.download_project(c);

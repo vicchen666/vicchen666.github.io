@@ -437,7 +437,7 @@ body {
 #export-box > *:not(:last-child) {
     border-bottom: 1px solid var(--section-border-color);
 }
-#export-box select {
+#export-box select, #export-box input {
     background-color: var(--primary-color);
 }
 #export-box input[type="checkbox"] {
@@ -475,7 +475,7 @@ body {
 #export-box-options-grid > * {
     margin: 5px;
 }
-#export-box-options-grid > select {
+#export-box-options-grid > select, #export-box-options-grid > input {
     font-size: 20px;
 }
 #export-box-footer {
