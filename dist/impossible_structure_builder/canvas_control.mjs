@@ -1167,11 +1167,17 @@ export default class CanvasControl extends CanvasControlBase {
         const vec_to_center = this.axes[0].add(this.axes[1]).add(this.axes[2]).scale(0.5);
         const length = this.axes.reduce((max, axis) => Math.max(max, axis.sub(vec_to_center).len()), 0);
         let tips = [];
+        tips.push(vertex.position);
         this.axes.forEach((axis, index) => {
             const unit_axis = axis.unit();
             let position = vertex.position.sub(vec_to_center);
             position = position.add(unit_axis.scale(length * 1.5));
             position = position.add(unit_axis.scale(axis.len()));
+            tips.push(position);
+        });
+        this.axes.forEach((axis, index) => {
+            const other_axes = this.axes.filter((_, i) => i !== index);
+            let position = vertex.position.sub(other_axes[0]).sub(other_axes[1]);
             tips.push(position);
         });
         const bounding_box = Vector2D.get_bounding_box(tips);

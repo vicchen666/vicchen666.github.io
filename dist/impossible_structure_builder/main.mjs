@@ -135,6 +135,8 @@ $("#init-box").on("input", "#init-box-axes-grid > input", function () {
         $("#init-box-confirm").css("color", "var(--error-color)");
         $("#init-box-axes-message").text(init.status[1]).removeClass("invisible");
     }
+}).on("focus", "#init-box-axes-grid > input", function () {
+    $(this).trigger("input");
 }).on("click", "#init-box-confirm", function () {
     if (init.status[0] === "invalid")
         return;
