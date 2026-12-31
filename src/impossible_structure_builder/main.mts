@@ -18,6 +18,7 @@ document.addEventListener("mousedown", e => {
 });
 
 ($("#init-box")[0] as HTMLDialogElement).showModal();
+requestAnimationFrame(() => $("#init-box-axes-grid > input").first().trigger("focus"));
 const init = {
     "init-vertex": new CanvasControl($("#init-box-axes-canvas-vertex")[0] as HTMLCanvasElement, { name: "init_vertex", moveable: false, animate: false }),
     "init-penrose": new CanvasControl($("#init-box-axes-canvas-penrose")[0] as HTMLCanvasElement, { name: "init_penrose", moveable: false, animate: false }),
@@ -84,6 +85,7 @@ document.addEventListener("keydown", e => {
             break;
         case "e":
             ($("#export-box")[0] as HTMLDialogElement).showModal();
+            requestAnimationFrame(() => $("#export-box-confirm").trigger("focus"));
             break;
     }
 });
@@ -159,6 +161,10 @@ $("#init-box").on("input", "#init-box-axes-grid > input", function() {
             $(".tool-button.selected").first().trigger("click");
         }
     });
+}).on("keydown", "input", function(e) {
+    if (e.key === "Enter") {
+        $("#init-box-confirm").trigger("click");
+    }
 });
 
 $("#toolbar").on("click", ".tool-button", function() {
@@ -430,6 +436,7 @@ $("#info-box").on("click", "#info-box-close", function() {
 
 $("#button-export").on("click", function() {
     ($("#export-box")[0] as HTMLDialogElement).showModal();
+    requestAnimationFrame(() => $("#export-box-confirm").trigger("focus"));
 });
 $("#export-box").on("click", "#export-box-close", function() {
     ($("#export-box")[0] as HTMLDialogElement).close();

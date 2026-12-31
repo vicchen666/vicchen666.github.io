@@ -48,6 +48,7 @@ export function select_tool(c, tool) {
             $("#tool-box-add-vertex-coordinates > .tool-box-content-grid > input[data-setting='x']").val(center.x);
             $("#tool-box-add-vertex-coordinates > .tool-box-content-grid > input[data-setting='y']").val(center.y);
             $("#tool-box-add-vertex-coordinates > .tool-box-content-grid > input[data-setting='x']").trigger("input");
+            requestAnimationFrame(() => $("#tool-box-add-vertex-coordinates > .tool-box-content-grid > input[data-setting='axis_1']").trigger("focus"));
             break;
         case "add-vertex-click":
             c.tool_status.status = "add_vertex";

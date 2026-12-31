@@ -825,6 +825,7 @@ export default class CanvasControl extends CanvasControlBase {
                         $("#tool-box > .tool-box-content").addClass("invisible");
                         $("#tool-box-extrude-vertex-length").removeClass("invisible");
                         $("#tool-box-extrude-vertex-length > .tool-box-content-grid > input[data-setting='length']").trigger("input");
+                        requestAnimationFrame(() => $("#tool-box-extrude-vertex-length > .tool-box-content-grid > input[data-setting='axis']").trigger("focus"));
                         break;
                 }
                 break;
@@ -1351,8 +1352,9 @@ export default class CanvasControl extends CanvasControlBase {
             })
         );
         const smallest_vertex_face_width = Math.min(...vertex_face_widths);
+        // The outline width is set to 10% of the smallest vertex face width, but not exceeding the seal_cracks_line_width setting.
         const outline_width = add_outline
-            ? Math.min(this.settings.seal_cracks_line_width / output_scale, smallest_vertex_face_width * 0.05)
+            ? Math.min(this.settings.seal_cracks_line_width / output_scale, smallest_vertex_face_width * 0.1)
             : 0;
 
         let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box.min.x} ${box.min.y} ${box.max.x - box.min.x} ${box.max.y - box.min.y}" width="${output_width}" height="${output_height}" data-name="Impossible Structure Builder">\n`;
